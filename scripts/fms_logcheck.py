@@ -413,7 +413,7 @@ def report(args, save):
     if OPTS["brief"] and hidden:
         print(f"   and {hidden} more addresses, none NEW (all in the full output)")
 
-    fails = collections.defaultdict(lambda: dict(n=0, xdbc=0, acct=set(), files=set(), chan=set(), first=None,
+    fails = collections.defaultdict(lambda: dict(n=0, xdbc=0, acct=set(), files=set(), chan=set(), first=None, last="",
                                                  windows=collections.Counter()))
     admin, admin_fail, other = collections.Counter(), collections.Counter(), collections.Counter()
     hourly = collections.defaultdict(lambda: dict(n=0, ips=collections.Counter(), acct=set()))   # all addresses but the server
@@ -449,6 +449,7 @@ def report(args, save):
             r = fails[fip]
             r["n"] += 1
             r["first"] = r["first"] or l[:16]
+            r["last"] = max(r["last"], l[:16])
             r["windows"][l[:15]] += 1
             if where:
                 if fm:
@@ -509,7 +510,8 @@ def report(args, save):
         typed = typed or any(a.startswith("<hidden") for a in shown)
         more = f" +{len(shown) - 12} more" if len(shown) > 12 else ""
         rows.append((flags, f"  {ip:40} n={r['n']:<4} peak10={peak:<3} accts={len(shown)} {shown[:12]}{more} files={len(r['files'])} "
-                            f"via={sorted(r['chan'])} {' '.join(flags)}"))
+                            f"via={sorted(r['chan'])} from={min(r['first'], r['last'] or r['first']).replace(' ', 'T')} "
+                            f"to={(r['last'] or r['first']).replace(' ', 'T')} {' '.join(flags)}"))
     # --brief: the most serious first (the first BRIEF_FLAGS flag each has), then the busiest; the rest as counts
     def weight(flags):
         names = [f.split(" ")[0] for f in flags]

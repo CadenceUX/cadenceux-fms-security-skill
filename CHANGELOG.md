@@ -1,5 +1,45 @@
 # Changelog
 
+## [1.5.0] — 2026-11-30
+
+The FMS Scanner app's (fms-sweep runner 1.0.184) changes to the shared scripts, carried into the
+skill so the two read the same again.
+
+### Added
+
+- `scripts/fms_admin_review.py`: a "Hosted files" INFO line listing every file the server hosts,
+  closed ones marked. The review asks the Admin API for all its paths at once, six at a time,
+  then reports in the same order as before; 18 calls one after another took 2 to 3.5 s.
+- `references/finding-templates.json` and `scripts/fms_findings.py`: FILE-LIST-HIDDEN, for files
+  hidden from FileMaker Pro's Open Remote File list that the Data API, OData or XML publishing
+  still lists without sign-in. `hidden_file_findings()` raises it for a program that knows which
+  files are meant to show; the one-command scan doesn't.
+- `scripts/fms_logcheck.py`: each failed-sign-in address now carries `from=` and `to=`, when its
+  failures began and ended. `fms_findings.py` reads them when they're there and still reads
+  output without them.
+- `scripts/fms_advisories.py`: the optional `NVD_CACHE` variable keeps NVD's answer for 6 hours,
+  so a batch of servers asks once. Added to Requirements and `references/security-advisories.md`.
+
+### Changed
+
+- `scripts/fms_exposure_check.py`: the web checks run while the ports are tried, and print after
+  them as before. The port list waits 1.5 s for a silent port rather than 4 s, 32 at a time
+  rather than 8. A file list answering without sign-in now names every file, not the first five.
+- FILE-LIST-OPEN's what to do: Filter Databases, or block `/fmi/data/*/databases` (and
+  `/fmi/odata/v4`) at the web server or firewall.
+
+### Not carried
+
+- The runner's own `fms_log_sweep.py`: it's the app's Global Report (job and result files, the
+  app's own folders), not this skill's `--logs` command. The skill's copy is unchanged.
+- The runner copy's "ADT" wording in `file-security.md` and `fms_file_audit.py`: it predates
+  1.3.1's rename to ADK.
+
+### Verified
+
+- `test_fms_scan.py` 59 of 59 (one new: Hosted files, closed ones marked); `test_service_scan.py`
+  74 of 74; `test_fms_log_sweep.py` 54 of 54.
+
 ## [1.4.2] — 2026-11-22
 
 ### Fixed

@@ -19,6 +19,7 @@ library only. Paste the output, not the password, back into the conversation.
 """
 import base64
 import getpass
+import concurrent.futures
 import json
 import os
 import re
@@ -57,6 +58,19 @@ class Api:
         if insecure:
             self.ctx.check_hostname, self.ctx.verify_mode = False, ssl.CERT_NONE
         self.token = None
+        self.kept = {}   # path -> (answer, error) from prefetch()
+
+    def prefetch(self, paths, workers=6):
+        """Ask for every path at once, a few at a time, and keep the answers for get(). The review then reads them in
+        its own order, so its report is the same as asking one at a time; 18 calls one after another took 2 to 3.5 s."""
+        def one(path):
+            try:
+                return path, self.call("GET", path), None
+            except (RuntimeError, OSError) as e:
+                return path, None, e
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+            for path, answer, error in pool.map(one, paths):
+                self.kept[path] = (answer, error)
 
     def call(self, method, path, auth=None):
         req = urllib.request.Request(self.base + path, method=method, data=b"" if method == "POST" else None,
@@ -77,6 +91,11 @@ class Api:
 
     def get(self, path):
         try:
+            if path in self.kept:
+                answer, error = self.kept.pop(path)
+                if error:
+                    raise error
+                return answer
             return self.call("GET", path)
         except (RuntimeError, OSError) as e:
             hint = "; this check may need a newer version" if "HTTP 404" in str(e) else ""
@@ -124,8 +143,14 @@ def version_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", v or "")[:3])
 
 
+# Every path review() reads, so they can be asked for at once before it starts
+REVIEW_PATHS = ['/server/metadata', '/server/certificate/info', '/server/config/security', '/server/restrictaccess', '/fmclients/databasevisibility', '/server/config/blocknewusers', '/databases', '/server/currentfoldersettings', '/clients', '/server/adminrole', '/schedules', '/plugins', '/fmclients/sessiontimeout/progo', '/remotebackup/drives', '/standby/serverrole', '/server/config/general', '/fmdapi/config', '/fmodata/config', '/xdbc/config', '/webdirect/config', '/xml/config', '/php/config', '/plugins/DbsPluginConfig', '/plugins/WpePluginConfig', '/plugins/DAPIPluginConfig']
+
+
 def review(api):
     """Every settings check, read with GET requests only through a signed-in Api. Changes nothing."""
+    if hasattr(api, "prefetch"):   # a stand-in API in the tests answers one at a time
+        api.prefetch(REVIEW_PATHS)
     meta = api.get("/server/metadata") or {}
     v = meta.get("serverVersion") or find_key(meta, r"version")
     vt = version_tuple(v)
@@ -217,6 +242,11 @@ def review(api):
             report("REVIEW", "Encryption", f"{name}: not encrypted at rest")
     if not dbs:
         report("INFO", "Files", "no hosted files reported")
+    else:
+        # Every file the server has now, open or closed (since 1.5.0). fms-sweep's Sweep reads it to tell a warning
+        # about a file that's no longer on the server from one that still needs doing
+        report("INFO", "Hosted files", " · ".join(sorted(
+            d.get("filename", "?") + (" (closed)" if str(d.get("status", "")).upper() == "CLOSED" else "") for d in dbs)))
     # The Secure database folder (Claris, "Lock Down Your FileMaker Server", 4.2): files placed there always get
     # RequireSecureDB and DenyGuestAndAutoLogin, whatever the server-wide settings say, and must be encrypted at rest.
     folders = api.get("/server/currentfoldersettings") or {}

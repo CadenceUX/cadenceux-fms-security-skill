@@ -52,8 +52,25 @@ def load_bundled():
         sys.exit(f"Can't read the bundled list at {BUNDLED}: {e}")
 
 
+# NVD_CACHE, when set (the scanner's runner sets it), names a file that keeps NVD's answer for CACHE_HOURS. NVD returns
+# the same FileMaker list whatever the version, so a batch of servers asks once rather than once a server.
+CACHE_HOURS = 6
+CACHED_AT = ""
+
+
 def fetch_nvd():
     """Return CVE entries from NVD in the bundled format, or None if NVD can't be reached."""
+    global CACHED_AT
+    cache = os.environ.get("NVD_CACHE", "")
+    if cache:
+        try:
+            if time.time() - os.path.getmtime(cache) < CACHE_HOURS * 3600:
+                with open(cache, encoding="utf-8") as f:
+                    saved = json.load(f)
+                CACHED_AT = saved["saved"]
+                return saved["entries"]
+        except (OSError, ValueError, KeyError):
+            pass
     headers = {"User-Agent": "cadenceux-fms-security"}
     if os.environ.get("NVD_API_KEY"):
         headers["apiKey"] = os.environ["NVD_API_KEY"]
@@ -101,6 +118,14 @@ def fetch_nvd():
         if platform:
             entry["platform"] = platform.group(1)
         out.append(entry)
+    if cache:
+        try:
+            part = cache + ".part"
+            with open(part, "w", encoding="utf-8") as f:
+                json.dump({"saved": time.strftime("%Y-%m-%d %H:%M"), "entries": out}, f)
+            os.replace(part, cache)
+        except OSError:
+            pass
     return out
 
 
@@ -137,7 +162,8 @@ def main():
     live = None if "--offline" in sys.argv else fetch_nvd()
     entries, new = merged(data, live)
     if live is not None:
-        print(f"##### Source: NVD live, plus Claris release-note fixes checked {data['checked']}")
+        print(f"##### Source: NVD live{f' (fetched {CACHED_AT}, kept {CACHE_HOURS} hours)' if CACHED_AT else ''}, "
+              f"plus Claris release-note fixes checked {data['checked']}")
     else:
         print(f"##### Source: bundled list, checked {data['checked']}. Anything published since is missing")
     if new:

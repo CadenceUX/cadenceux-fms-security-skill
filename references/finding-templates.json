@@ -15,7 +15,16 @@
   "weighs": "None",
   "title": "Hosted file names are listed without sign-in",
   "why": "Attack tools start here. They use the list to pick which files to try.",
-  "todo": "Turn on Filter Databases and Deny Guest and auto-login, then run the check again."
+  "todo": "Turn on Filter Databases, or block /fmi/data/*/databases (and /fmi/odata/v4) at the web server or firewall, then run the check again."
+ },
+ {
+  "code": "FILE-LIST-HIDDEN",
+  "priority": "Critical",
+  "order": 1,
+  "weighs": "None",
+  "title": "Files hidden in FileMaker Pro are listed without sign-in",
+  "why": "Hiding a file from FileMaker Pro's list (Don't display in Open Remote File dialog) doesn't hide it from the Data API's file list. Attack tools read that list and try to sign in to every file on it, the hidden ones included.",
+  "todo": "Turn on Filter Databases, or block /fmi/data/*/databases at the web server or firewall. Or turn off the Data API (fmrest) in each hidden file that doesn't need it, so it leaves the list. If a file listed here is meant to show in FileMaker Pro, add it to the server's Files shown in FileMaker Pro. Then scan again."
  },
  {
   "code": "SIGNED-IN",

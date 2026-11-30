@@ -19,7 +19,7 @@ compatibility: >-
   The file audit needs FileMaker Pro to make Save a Copy as XML exports. Claris ADK is optional.
 metadata:
   author: Darrin Southern, CadenceUX
-  version: "1.4.2"
+  version: "1.5.0"
 ---
 
 # FileMaker Server security check
@@ -38,6 +38,7 @@ guidance.
 | CLI | `fmsadmin` | Settings the Admin API doesn't show, run by the user on the server | The server's own terminal |
 | Path | The user's FMS Logs folder or zip (one per server for step 7) | The log review | Any |
 | API | `services.nvd.nist.gov`, `api.osv.dev`, `ubuntu.com` (public; optional `NVD_API_KEY`) | Published issues for FileMaker Server and its services | Claude Code |
+| Environment variable | `NVD_CACHE` (optional) | A file that keeps NVD's answer for 6 hours, so a batch of servers asks NVD once | Claude Code |
 | API | The server's own Admin API | `fms_admin_review.py`, run by the user with their own sign-in | The user's terminal |
 
 ## Rules for every check

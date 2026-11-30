@@ -31,6 +31,10 @@ environment variable, `fms_advisories.py` and `fms_service_advisories.py` send i
 limit is 50 in 30 seconds. Both scripts try NVD once more after a 403, 429 or 5xx. Never write the key
 into a report, a file the user shares, or a command line.
 
+When several servers are checked in one go, set `NVD_CACHE` to a file path: `fms_advisories.py`
+keeps NVD's FileMaker list there for 6 hours (NVD returns the same list whatever the version), so
+the batch asks NVD once. Its Source line then says when the list was fetched.
+
 Also check Claris's release notes
 (https://help.claris.com/en/server-release-notes/content/) for a release newer than those
 below; the script flags it when NVD names a fixed version newer than the bundled latest.

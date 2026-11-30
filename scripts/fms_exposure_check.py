@@ -30,6 +30,7 @@ bypassed (Claris, "Lock Down Your FileMaker Server", 6.4).
 version as JSON, for fms_service_advisories.py.
 """
 import concurrent.futures
+import threading
 import http.client
 import importlib.util
 import json
@@ -45,6 +46,12 @@ import urllib.request
 TIMEOUT = 4       # seconds per connection; long enough for a distant server, short enough to finish quickly
 PAUSE = 0.3       # seconds between connections, so the check doesn't look like a flood to an IDS
 WORKERS = 8       # ports tried at once: a firewalled port waits the full TIMEOUT, so 80-odd one at a time would take minutes
+# The port list's own wait and width. A firewall drops nearly every port without a word, so each of those waits the full
+# timeout; an open or closed port answers in a round trip (15 to 40 ms from Australia to the servers here, Nov 2026).
+# 1.5 s is still dozens of round trips, and 32 at once finishes 80-odd firewalled ports in three rounds of it,
+# rather than about 50 s at 8 at once and the full TIMEOUT.
+PORT_TIMEOUT = 1.5
+PORT_WORKERS = 32
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIFECYCLE_FILE = os.path.join(HERE, "..", "references", "os-lifecycle.json")
 
@@ -97,7 +104,7 @@ PATHS = {
 
 def tcp(host, port):
     try:
-        with socket.create_connection((host, port), timeout=TIMEOUT):
+        with socket.create_connection((host, port), timeout=PORT_TIMEOUT):
             return "OPEN"
     except socket.timeout:
         return "filtered"
@@ -262,34 +269,11 @@ def file_names(path, body):
     return []
 
 
-def main():
-    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
-        sys.exit(__doc__)
-    host = sys.argv[1].replace("https://", "").replace("http://", "").strip("/")
-    args = sys.argv[2:]
-    mode = next((a for a in args if a in ("--ports-only", "--web-only")), "")
-    json_out = args[args.index("--services-json") + 1] if "--services-json" in args[:-1] else ""
-    origin = args[args.index("--origin") + 1] if "--origin" in args[:-1] else ""
-    try:
-        print(f"##### FMS exposure check: {host} ({socket.gethostbyname(host)})")
-    except OSError as e:
-        sys.exit(f"Cannot resolve {host}: {e}")
+def web_section(host, origin, print=print):
+    """HTTP, certificate, HSTS, the front door, old TLS, the web paths and the version shown without sign-in.
 
-    open_ports = []
-    if mode != "--web-only":
-        print("\n## Ports (TCP connect only)")
-        # A few at a time, printed in list order as each one's answer arrives
-        with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as pool:
-            tried = [(port, what, expect, pool.submit(probe, host, port)) for port, (what, expect) in PORTS.items()]
-            for port, what, expect, future in tried:
-                state = future.result()
-                flag = "  <-- review" if state == "OPEN" and expect.startswith(("should", "close")) else ""
-                print(f"  {port:<6} {state:10} {what}  [{expect}]{flag}", flush=True)
-                if state == "OPEN":
-                    open_ports.append(port)
-    if mode == "--ports-only":
-        return
-
+    print is a parameter so main() can run this while the ports are tried and print its lines afterwards, in the
+    same order as before: about 5 s of web checks then overlap the port list instead of following it."""
     print(f"\n## HTTP (80): {http_redirect(host)}")
     print(f"## Certificate (443): {certificate(host)}")
     print(f"## HSTS (443): {hsts(host)}")
@@ -317,7 +301,7 @@ def main():
         note = ""
         xml_error = re.search(r'<error code="(\d+)"', body) if "-dbnames" in path else None
         if names:
-            note = f"  <-- LISTS {len(names)} FILES WITHOUT SIGN-IN: {', '.join(names[:5])}"
+            note = f"  <-- LISTS {len(names)} FILES WITHOUT SIGN-IN: {', '.join(names)}"
         elif xml_error:
             code = xml_error.group(1)
             note = "  XML publishing is off (error 959)" if code == "959" else \
@@ -347,6 +331,50 @@ def main():
     print(f"\n## FileMaker Server version (no sign-in): "
           + (f"{version} (from the Data API's product information)" if version else
              "not shown (the Data API's product information has no version, as on FileMaker Server 26, or didn't answer)"))
+    return version
+
+
+def main():
+    if len(sys.argv) < 2 or sys.argv[1].startswith("-"):
+        sys.exit(__doc__)
+    host = sys.argv[1].replace("https://", "").replace("http://", "").strip("/")
+    args = sys.argv[2:]
+    mode = next((a for a in args if a in ("--ports-only", "--web-only")), "")
+    json_out = args[args.index("--services-json") + 1] if "--services-json" in args[:-1] else ""
+    origin = args[args.index("--origin") + 1] if "--origin" in args[:-1] else ""
+    try:
+        print(f"##### FMS exposure check: {host} ({socket.gethostbyname(host)})")
+    except OSError as e:
+        sys.exit(f"Cannot resolve {host}: {e}")
+
+    open_ports = []
+    # The web checks run in a thread while the ports are tried; their lines are printed after the ports, as before
+    web_lines, web_thread = [], None
+    if mode not in ("--ports-only", "--web-only"):
+        def collect(*a, sep=" ", end="\n", flush=False):
+            web_lines.append(sep.join(str(x) for x in a) + end)
+        web_version = []
+        web_thread = threading.Thread(target=lambda: web_version.append(web_section(host, origin, collect)), daemon=True)
+        web_thread.start()
+    if mode != "--web-only":
+        print("\n## Ports (TCP connect only)")
+        # A few at a time, printed in list order as each one's answer arrives
+        with concurrent.futures.ThreadPoolExecutor(max_workers=PORT_WORKERS) as pool:
+            tried = [(port, what, expect, pool.submit(probe, host, port)) for port, (what, expect) in PORTS.items()]
+            for port, what, expect, future in tried:
+                state = future.result()
+                flag = "  <-- review" if state == "OPEN" and expect.startswith(("should", "close")) else ""
+                print(f"  {port:<6} {state:10} {what}  [{expect}]{flag}", flush=True)
+                if state == "OPEN":
+                    open_ports.append(port)
+    if mode == "--ports-only":
+        return
+    if web_thread:
+        web_thread.join()
+        print("".join(web_lines), end="", flush=True)
+        version = web_version[0] if web_version else ""
+    else:
+        version = web_section(host, origin)
     services, system = [], {}
     if mode != "--web-only":
         svc, lifecycle = load_module("fms_service_scan"), load_lifecycle()

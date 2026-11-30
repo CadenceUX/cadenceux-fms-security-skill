@@ -22,7 +22,7 @@ import re
 RANK = ["SERVER-ITSELF", "POSSIBLE-COMPROMISE", "SIGNED-IN", "XDBC", "RATE", "MANY-ACCOUNTS", "MANY-FILES", "MANY-DOORS",
         "GENERIC/DEFAULT", "NEVER-SUCCEEDED", "BEFORE-ACCESS-LOG"]
 
-FAILED = re.compile(r"^  (\S+)\s+n=(\d+)\s+peak10=(\d+)\s+accts=(\d+) (\[.*?\])(?: \+\d+ more)? files=(\d+) via=(\[.*?\])\s*(.*)$")
+FAILED = re.compile(r"^  (\S+)\s+n=(\d+)\s+peak10=(\d+)\s+accts=(\d+) (\[.*?\])(?: \+\d+ more)? files=(\d+) via=(\[.*?\])(?: from=(\S+) to=(\S+))?\s*(.*)$")
 
 XDBC = re.compile(r"^  (\S+)\s+n=(\d+)\s+(\S+ \S+\.\.\S+ \S+) accts=(\[.*?\])\s*(.*)$")
 
@@ -84,10 +84,14 @@ def parse_logcheck(text, warnings):
                 if not f:
                     continue
                 parsed += 1
-                ip, n, peak, accts, names, files, via, flags = f.groups()
+                ip, n, peak, accts, names, files, via, first, last, flags = f.groups()
                 code = next((c for c in RANK if c in flags), "FAILED-SIGN-IN")
                 findings.append(finding("logs", code, f"{n} failed sign-ins, peak {peak} in 10 minutes, {accts} account "
                                         f"names {names}, {files} files, via {via}. {flags}".strip(), ip, names, flags))
+                # When this address's failures began and ended, so fms-sweep can set aside a staff-like run of
+                # failures in the week after a server update. Older log checks don't print them.
+                if first and last:
+                    findings[-1]["first"], findings[-1]["last"] = first.replace("T", " "), last.replace("T", " ")
             if m and int(m.group(1)) != parsed:
                 warnings.append(f"Failed sign-ins: the check reported {m.group(1)} addresses, {parsed} were read")
         elif heading.startswith("Server-wide failed sign-ins"):
@@ -188,6 +192,34 @@ def parse_logcheck(text, warnings):
                 if f:
                     findings.append(finding("logs", "BURST", f"{f.group(1)}: {f.group(3)} record calls across {f.group(4)} layouts", f.group(2)))
     return findings
+
+LISTED_BY = (("/fmi/data/", "The Data API"), ("/fmi/odata/", "OData"), ("-dbnames", "XML publishing"))
+
+def hidden_file_findings(findings, shown):
+    """FILE-LIST-HIDDEN for each file list answering without sign-in that names files FileMaker Pro isn't meant to show.
+
+    shown is the files the server's owner means FileMaker Pro to show (fms-sweep keeps them per server), as
+    text separated by commas or lines. Hiding a file in FileMaker Pro (Don't display in Open Remote File dialog)
+    doesn't hide it from these lists, which is how attack tools learn the names. Nothing is raised when shown is empty."""
+    def key(n):
+        n = n.strip()
+        return (n[:-6] if n.lower().endswith(".fmp12") else n).lower()
+    keep = {key(n) for n in re.split(r"[,\r\n]+", shown or "") if n.strip()}
+    if not keep:
+        return []
+    out = []
+    for f in findings:
+        if f["code"] != "FILE-LIST-OPEN" or "WITHOUT SIGN-IN:" not in f["detail"]:
+            continue
+        path = f["detail"].split(" answered", 1)[0]
+        names = [n.strip() for n in f["detail"].split("WITHOUT SIGN-IN:", 1)[1].split(",") if n.strip()]
+        hidden = [n for n in names if key(n) not in keep]
+        if hidden:
+            who = next((w for p, w in LISTED_BY if p in path), path)
+            out.append(finding("exposure", "FILE-LIST-HIDDEN",
+                               f"{who} lists {len(hidden)} of {len(names)} files that FileMaker Pro isn't meant to show, "
+                               f"to anyone, without sign-in ({path}): {', '.join(hidden)}", flags=who))
+    return out
 
 def parse_exposure(text):
     findings = []

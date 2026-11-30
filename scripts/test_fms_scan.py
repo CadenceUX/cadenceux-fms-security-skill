@@ -267,7 +267,9 @@ ANSWERS = {
     "/plugins/DAPIPluginConfig": {"config": {"DAPIEnablePlugins": False, "DAPIAllowInstallPlugins": False}},
     "/fmclients/sessiontimeout/progo": {"enableProGoTimeout": False, "sessionTimeout": 30},
     "/remotebackup/drives": {"drives": []},
-    "/databases": {"databases": [{"filename": "B.fmp12", "folder": "filemac:/HD/FMS/Data/Databases/", "isEncrypted": True}]},
+    "/databases": {"databases": [{"filename": "B.fmp12", "folder": "filemac:/HD/FMS/Data/Databases/", "isEncrypted": True},
+                                 {"filename": "A.fmp12", "folder": "filemac:/HD/FMS/Data/Secure/", "isEncrypted": True,
+                                  "status": "CLOSED"}]},
     "/server/currentfoldersettings": {"secureDatabaseFolder": "filemac:/HD/FMS/Data/Secure/"},
 }
 
@@ -286,6 +288,9 @@ check("admin review: an operating-system plug-in, the Script Engine's plug-ins a
 check("admin review: no Pro/Go idle timeout, no Remote Backup drive, and a file outside the Secure folder are raised",
       "never time out" in said and "no Remote Backup drive" in said and "ready to move: B.fmp12" in said)
 import fms_findings  # noqa: E402
+hosted = [x for x in fms_findings.parse_settings(said) if x["area"] == "Hosted files"]
+check("admin review: every hosted file is listed for the Sweep, closed ones marked, in order",
+      [x["text"] for x in hosted] == ["A.fmp12 (closed) · B.fmp12"] and hosted[0]["level"] == "INFO")
 waf = fms_findings.parse_exposure("## Front door (443): Cloudflare (CF-RAY); the server's own address 192.0.2.5 "
                                   "answers on 443  <-- WAF-BYPASS: block direct connections to it")
 check("exposure: a server answering around its WAF is a WAF-BYPASS finding", [f["code"] for f in waf] == ["WAF-BYPASS"])
