@@ -9,6 +9,8 @@ attacks on FileMaker Server, and from Claris's published guidance.
 
 Built and maintained by [Darrin Southern](https://www.linkedin.com/in/darrin-southern/) from [CadenceUX](https://cadenceux.com.au).
 
+**Learn more:** the post [FileMaker Server Security Check Skill](https://www.cadenceux.com.au/post/filemaker-server-security-check).
+
 ## Before you use it
 
 This is **one skill**, not a security audit. It runs a set of automated checks (the host from
