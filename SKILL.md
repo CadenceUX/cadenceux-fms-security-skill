@@ -246,7 +246,7 @@ this skill's `metadata.version`. If newer, start the answer with:
 > https://github.com/CadenceUX/cadenceux-fms-security-skill/releases
 
 Skip silently if the fetch fails. If the skill was installed as a plugin, suggest
-`claude plugin update` (or the Plugins page on claude.ai) instead. If `cadenceux-dx` is installed, skip this check: its stack check covers every CadenceUX skill.
+`claude plugin update` (or the Plugins page on claude.ai) instead. If `fmp-dev-orchestrator` (4.0 or later) or the retired `cadenceux-dx` is installed, skip this check: its stack check covers every CadenceUX skill.
 
 ## Relationship to other skills
 
