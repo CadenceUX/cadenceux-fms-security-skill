@@ -81,7 +81,10 @@ The default certificate (issuer "Claris Root Authority", subject "Claris Test Ce
 for Production Use)") is for testing only. A development CA (for example mkcert) shows as trusted
 on the machine that installed it and untrusted everywhere else: fine for a local test server,
 a finding on anything others connect to. Port 80 should answer only with a redirect to HTTPS. Production needs a trusted certificate; importing a
-custom certificate also turns on HSTS. Note the expiry date in the report.
+custom certificate also turns on HSTS. Note the expiry date in the report. From FileMaker Server
+26.1.1, certificates import without a restart (except the first move from the default
+certificate to a custom one), and Let's Encrypt can validate by DNS: wildcard certificates, and
+no need for port 80 to be open.
 
 The check also reads the `Strict-Transport-Security` header (HSTS), and tries one TLS 1.0 and one
 TLS 1.1 handshake on 443. Claris's Security Guide asks for current TLS only. A version the
@@ -105,8 +108,9 @@ The check reads the response headers on 443 for a WAF, CDN or proxy answering fo
 - **Port 5003:** a WAF can't see FileMaker Pro and Go traffic unless HTTPS tunnelling moves it
   to 443. Otherwise allow-list known locations or require a VPN.
 - **A VPN** takes the server off the internet, which stops these attacks, but it doesn't cover
-  insiders, a compromised VPN, or the APIs public integrations need, and blocking all public
-  traffic breaks Let's Encrypt's HTTP validation.
+  insiders, a compromised VPN, or the APIs public integrations need. Blocking all public traffic
+  breaks Let's Encrypt's HTTP validation; on FileMaker Server 26.1.1 or later, DNS validation
+  renews without it, so an expiring certificate is no reason to keep port 80 open.
 
 ## Services and operating system
 

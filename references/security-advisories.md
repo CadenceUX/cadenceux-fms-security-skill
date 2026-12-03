@@ -10,7 +10,7 @@ this file) and is refreshed live from NVD by `scripts/fms_advisories.py`.
 - Latest releases
 - CVEs
 - Security fixes in the release notes
-- Component advisories without a fix yet
+- Component advisories without a fix on every line
 - FileMaker Pro clients
 - FileMaker Cloud
 - Rules for reporting
@@ -56,9 +56,9 @@ remote code execution or an authorisation bypass is High, anything else Medium.
 
 ## Latest releases
 
-| Line | Latest at 2026-11-19 | Notes |
+| Line | Latest at 2026-12-04 | Notes |
 |---|---|---|
-| 26 | 26.0.3 | Current line. A 26.1.x server is ahead of Claris's public release notes (a pre-release): report it as such, not as unknown |
+| 26 | 26.1.1 | Current line (December 2026). A server newer than this is ahead of Claris's public release notes (a pre-release): report it as such, not as unknown. FileMaker Pro 26.1.2 is the ADK Developer Preview client, not a server version |
 | 22 | 22.0.7 | Several 2026 CVEs list a fix only in 26.0.x |
 | 21 | 21.1.8 | Oldest line still receiving fixes |
 | 20 and older | — | Unsupported: no security fixes |
@@ -91,6 +91,7 @@ lines Claris names.
 
 | Fix | Fixed in |
 |---|---|
+| Security updates: Apache Tomcat 10.1.61 (KB 000049229), Node.js 22.23.4, OpenSSL 3.5.8 LTS, libcurl 8.22.0, Admin Console Node packages | 26.1.1 |
 | Path traversal to remote code execution through system-level script schedules; Admin Console tokens moved out of local storage | 22.0.6, 21.1.8 |
 | Security updates: Apache Tomcat 10.1.54, Node.js 22.23.1 | 22.0.7 |
 | Tomcat CVE-2025-31650, -55752, -55754, -61795; Admin Console path traversal | 22.0.5, 21.1.7 |
@@ -100,17 +101,18 @@ lines Claris names.
 | Admin roles could exceed their privileges | 21.1.5 |
 | Admin Console Restrict Access bypass with a forged X-Forwarded-For header | 21.0.1 |
 
-## Component advisories without a fix yet
+## Component advisories without a fix on every line
 
 Claris articles on components bundled with FileMaker Server (`component_advisories` in
-`advisories.json`). No release fixes them yet, so they're listed in every report for the
-servers they apply to, never matched to a version. When Claris names the fixing release, move
-the entry to the release-note fixes.
+`advisories.json`). They're listed, never matched to a version. Once a release fixes one on a
+line, a release-note fix matches it there, and `lines_without_fix` names the lines still
+waiting: the advisory is listed only for servers on those lines. Remove it when every supported
+line has a fix.
 
-| Advisory | Applies to | What to do |
-|---|---|---|
-| Node.js, KB 000049227 | The Admin Console, Admin API and Data API (not FileMaker Pro, Go or WebDirect's core). Claris rates the risk low | Restrict the Admin Console (ports 16000 and 443) to trusted networks and VPNs; strong Admin Console and Admin API passwords; apply the maintenance release when it ships |
-| Apache Tomcat, KB 000049229 | The bundled Web Publishing Engine. No known exploitable exposure in recommended deployments | Don't replace the bundled Tomcat files by hand; apply 26.1.1 when it's released |
+| Advisory | Applies to | Fixed | What to do |
+|---|---|---|---|
+| Node.js, KB 000049227 | The Admin Console, Admin API and Data API (not FileMaker Pro, Go or WebDirect's core). Claris rates the risk low | 26.1.1 ships Node.js 22.23.4 (release notes; the article wasn't readable to confirm, 2026-12-04). No 22.x or 21.x fix listed | Restrict the Admin Console (ports 16000 and 443) to trusted networks and VPNs; strong Admin Console and Admin API passwords; 26.x to 26.1.1 |
+| Apache Tomcat, KB 000049229 | The bundled Web Publishing Engine. No known exploitable exposure in recommended deployments | 26.1.1 (Tomcat 10.1.61). No 22.x or 21.x fix listed | 26.x to 26.1.1. On 22.x and 21.x, don't replace the bundled Tomcat files by hand; keep XML and PHP publishing off; plan the move to 26.1.1 |
 
 Claris's attack article, KB 000049228 ("Protecting FileMaker Server from automated attacks"),
 and its guide "Lock Down Your FileMaker Server" (2026-11-06) are the sources for the server
@@ -125,6 +127,8 @@ published issue; `python3 scripts/fms_advisories.py <version> --pro` gives the d
 | CVE | CVSS | Issue | Fixed in |
 |---|---|---|---|
 | CVE-2026-86938 | 7.3 | Windows: DLL hijacking in the FileMaker Pro **installer** lets a local user run code with administrator rights | 26.0.3 (KB 000049220) |
+| Release notes | — | macOS: files downloaded through a web viewer skipped Gatekeeper and XProtect (no quarantine attribute); 26.1.1 asks before downloading | 26.1.1 |
+| Release notes | — | Windows: Sign In to Claris ID kept browser session data after use | 26.1.1 |
 | CVE-2023-42920 | 7.8 | macOS: dylib hijacking in the FileMaker Pro / Claris Pro app | 20.2 |
 | CVE-2021-44147 | 5.5 | XML external entity issue (FileMaker Pro and Server) | 19.4.1 |
 

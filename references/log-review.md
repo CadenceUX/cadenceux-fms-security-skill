@@ -156,6 +156,14 @@ same address usually means a management tool or hosting provider still holds an 
 **Security, settings and file events.** Uploads, removals, schedule changes and setting
 changes. Each should match a planned change or deployment.
 
+**Admin Console password changes (FileMaker Server 26.1.1+).** Event.log now records each change
+to the Admin Console password, made with `fmsadmin` or in the Admin Console. The check doesn't
+match these lines yet: read Event.log for them. Each change should match one the owner made; an
+unplanned change, or one soon after an Admin Console sign-in from a `NEW` address, is possible
+compromise. A server updated in place on macOS before 26.1.1 may have lost the users in the
+`fmsadmin` group (fixed in 26.1.1): confirm who is in it now, and that nobody was re-added
+who shouldn't be.
+
 **Admin API errors.** Repeated auth errors usually mean a tool with stale credentials.
 
 **Record downloads.** Files with Guest or auto-login sign in without a single failure, so the

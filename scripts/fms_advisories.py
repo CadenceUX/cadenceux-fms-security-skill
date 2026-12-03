@@ -179,8 +179,12 @@ def main():
             print(f"  NVD lists a fix in {newest_fix}, newer than the bundled latest {ver}: check the release notes")
 
     comps = data.get("component_advisories", [])
+    # An advisory fixed on some lines names the lines still without a fix; for a version on a
+    # fixed line, the release-note fix it was moved to does the matching instead.
+    vline = str(vt(args[0])[0]) if args and vt(args[0]) else None
+    comps = [c for c in comps if not (vline and "lines_without_fix" in c and vline not in c["lines_without_fix"])]
     if comps and product == "server":
-        print("\n## Component advisories with no fixed release yet (listed, not matched)")
+        print("\n## Component advisories without a fix on every line (listed, not matched)")
         for c in comps:
             print(f"  {c['component']}: {c['summary']}\n       What to do: {c['action']}\n       {c['source']}")
 

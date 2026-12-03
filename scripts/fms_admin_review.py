@@ -31,9 +31,9 @@ import urllib.request
 TIMEOUT = 20      # seconds per request; Admin API calls on a busy server can take several seconds
 
 # Latest patched release per supported line, from Claris's FileMaker Server release notes,
-# checked 2026-10-31. Newer releases may exist: check
+# checked 2026-12-04. Newer releases may exist: check
 # https://help.claris.com/en/server-release-notes/content/ before relying on this.
-LATEST = {26: (26, 0, 3), 22: (22, 0, 7), 21: (21, 1, 8)}
+LATEST = {26: (26, 1, 1), 22: (22, 0, 7), 21: (21, 1, 8)}
 OLDEST_SUPPORTED = 21
 RISKY_EXTPRIV = {"fmrest": "Data API", "fmodata": "OData", "fmxml": "XML", "fmxdbc": "ODBC/JDBC",
                  "fmphp": "PHP"}

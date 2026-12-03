@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.7.0] — 2026-12-04
+
+FileMaker Server 26.1.1 (December 2026) and FileMaker Pro 26.1.1, from Claris's release notes.
+
+### Changed
+
+- **Latest 26.x release is 26.1.1**:
+  - Updated in `advisories.json`, `security-advisories.md`, `server-config.md` and `LATEST` in
+    `fms_admin_review.py`.
+  - A 26.1.1 server is no longer reported as a pre-release.
+  - FileMaker Pro 26.1.2 is noted as the ADK Developer Preview client, not a server version.
+- **The Tomcat and Node.js advisories are fixed on the 26 line.**
+  - New release-note fix `RN-26.1.1-components` covers Tomcat 10.1.61, Node.js 22.23.4,
+    OpenSSL 3.5.8 LTS, libcurl 8.22.0 and the Admin Console's Node packages. It matches 26.0.x
+    servers.
+  - Component advisories take a new `lines_without_fix` field. `fms_advisories.py` lists an
+    advisory only for servers on those lines (22.x and 21.x here) and heads the section
+    "without a fix on every line".
+  - The Node.js entry says the article itself couldn't be read to confirm it names 26.1.1.
+- `exposure-check.md`:
+  - Let's Encrypt DNS validation (26.1.1) needs no port 80 and allows wildcards, so a VPN-only
+    server keeps automatic renewal.
+  - Certificates import without a restart.
+
+### Added
+
+- FileMaker Pro release-note fixes, both in 26.1.1:
+  - macOS web viewer downloads skipped Gatekeeper and XProtect.
+  - Windows Sign In to Claris ID kept session data.
+- `server-config.md`:
+  - Automatic Standby switchover.
+  - The Remote Backup behind-schedule warning.
+  - Exclude external container data, and what it means for a full restore.
+  - The Windows KB5126646 known issue: 0-byte remote backups for names outside the code page.
+    Check with `tar --version` = `bsdtar 3.8.9`.
+- `log-review.md`:
+  - Admin Console password changes now appear in Event.log (26.1.1). They're read by hand; the
+    check doesn't match them yet because the message text isn't confirmed.
+  - The macOS in-place update that dropped `fmsadmin` group members.
+- Evals `fms-2611-current` and `letsencrypt-vpn-port80`.
+
+
 ## [1.6.0] — 2026-12-03
 
 ### Added

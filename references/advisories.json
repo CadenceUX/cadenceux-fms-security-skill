@@ -1,5 +1,5 @@
 {
- "checked": "2026-11-19",
+ "checked": "2026-12-04",
  "sources": {
   "nvd": "https://services.nvd.nist.gov/rest/json/cves/2.0?keywordSearch=FileMaker",
   "release_notes": "https://help.claris.com/en/server-release-notes/content/",
@@ -7,12 +7,12 @@
   "lockdown_guide": "Claris, \"Lock Down Your FileMaker Server\", 2026-11-06"
  },
  "latest": {
-  "26": "26.0.3",
+  "26": "26.1.1",
   "22": "22.0.7",
   "21": "21.1.8"
  },
  "oldest_supported_line": 21,
- "notes": "cves: from NVD, each affected range tagged with its product (server, pro, cloud) from NVD's CPE data; source is the Claris article where NVD links one; platform is set where the CVE names one. release_note_fixes: FileMaker Server security fixes in Claris's release notes without their own CVE, matched only on the lines Claris names. cloud entries are listed, never matched: Claris patches FileMaker Cloud. component_advisories: Claris articles on components bundled with FileMaker Server that have no fixed release yet, so they are listed, never matched; move one to release_note_fixes when Claris names the release that fixes it. A 26.1.x version is ahead of Claris's public release notes (a pre-release) until they list it.",
+ "notes": "cves: from NVD, each affected range tagged with its product (server, pro, cloud) from NVD's CPE data; source is the Claris article where NVD links one; platform is set where the CVE names one. release_note_fixes: FileMaker Server security fixes in Claris's release notes without their own CVE, matched only on the lines Claris names. cloud entries are listed, never matched: Claris patches FileMaker Cloud. component_advisories: Claris articles on components bundled with FileMaker Server without a fixed release on every line, so they are listed, never matched. When Claris names a fixing release, add a release_note_fixes entry for that line and set lines_without_fix to the lines still waiting; the advisory is then listed only for servers on those lines. Remove it once every supported line has a fix. A version newer than `latest` for its line is ahead of Claris's public release notes (a pre-release) until they list it. FileMaker Pro 26.1.2 is Claris's public Developer Preview of FileMaker Pro with ADK, a client build, not a FileMaker Server version.",
  "cves": [
   {
    "id": "CVE-2026-86926",
@@ -269,6 +269,50 @@
  ],
  "release_note_fixes": [
   {
+   "id": "RN-26.1.1-components",
+   "published": "2026-12",
+   "cvss": null,
+   "affected": [
+    {
+     "from": "26.0.0",
+     "before": "26.1.1",
+     "product": "server"
+    }
+   ],
+   "source": "https://help.claris.com/en/server-release-notes/content/",
+   "summary": "Security updates: Apache Tomcat 10.1.61 (KB 000049229), Node.js 22.23.4, OpenSSL 3.5.8 LTS, libcurl 8.22.0, and the Admin Console's Node packages (express, body-parser, qs, ws, path-to-regexp, lodash, form-data, js-yaml)"
+  },
+  {
+   "id": "RN-Pro-26.1.1-webviewer-downloads",
+   "published": "2026-11",
+   "cvss": null,
+   "platform": "macOS",
+   "affected": [
+    {
+     "from": null,
+     "before": "26.1.1",
+     "product": "pro"
+    }
+   ],
+   "source": "https://help.claris.com/en/pro-release-notes/content/",
+   "summary": "Files downloaded through a web viewer didn't get the com.apple.quarantine attribute, so Gatekeeper and XProtect didn't check them on first open; 26.1.1 asks before a web viewer downloads and sets the attribute"
+  },
+  {
+   "id": "RN-Pro-26.1.1-claris-id-session",
+   "published": "2026-11",
+   "cvss": null,
+   "platform": "Windows",
+   "affected": [
+    {
+     "from": null,
+     "before": "26.1.1",
+     "product": "pro"
+    }
+   ],
+   "source": "https://help.claris.com/en/pro-release-notes/content/",
+   "summary": "Browser session data in the Sign In to Claris ID dialog wasn't cleared after use"
+  },
+  {
    "id": "RN-22.0.7-components",
    "published": "2026-08",
    "cvss": null,
@@ -397,16 +441,24 @@
    "published": "2026-11",
    "component": "Node.js",
    "source": "https://support.claris.com/s/answerview?anum=000049227&language=en_US",
-   "summary": "Node.js vulnerabilities in the runtime behind the Admin Console, Admin API and Data API (not FileMaker Pro, Go or WebDirect's core). Claris rates the risk low; updated runtimes come in upcoming maintenance releases.",
-   "action": "Restrict the Admin Console (ports 16000 and 443) to trusted networks and VPNs, use strong Admin Console and Admin API passwords, and apply the maintenance release when it ships."
+   "summary": "Node.js vulnerabilities in the runtime behind the Admin Console, Admin API and Data API (not FileMaker Pro, Go or WebDirect's core). Claris rates the risk low. FileMaker Server 26.1.1 updates Node.js to 22.23.4 (release notes); the article itself wasn't readable to confirm it names 26.1.1 as the fix (checked 2026-12-04).",
+   "action": "Restrict the Admin Console (ports 16000 and 443) to trusted networks and VPNs, use strong Admin Console and Admin API passwords, and update 26.x servers to 26.1.1. For 22.x and 21.x, check the article for a fixing release.",
+   "lines_without_fix": [
+    "22",
+    "21"
+   ]
   },
   {
    "id": "KB-000049229-tomcat",
    "published": "2026-11",
    "component": "Apache Tomcat",
    "source": "https://support.claris.com/s/answerview?anum=000049229&language=en_US",
-   "summary": "Apache Tomcat vulnerabilities in the bundled Web Publishing Engine. Claris finds no known exploitable exposure in recommended deployments; an updated Tomcat comes in FileMaker Server 26.1.1.",
-   "action": "Don't modify or replace the bundled Tomcat files by hand. Apply 26.1.1 once it is released."
+   "summary": "Apache Tomcat vulnerabilities in the bundled Web Publishing Engine. Claris finds no known exploitable exposure in recommended deployments. Fixed on the 26 line in FileMaker Server 26.1.1 (Tomcat 10.1.61, matched as RN-26.1.1-components); no fix listed for 22.x or 21.x.",
+   "action": "26.x: update to 26.1.1. 22.x and 21.x: don't modify or replace the bundled Tomcat files by hand; keep XML and PHP publishing off and restrict 443 to the services in use; plan the move to 26.1.1.",
+   "lines_without_fix": [
+    "22",
+    "21"
+   ]
   }
  ]
 }

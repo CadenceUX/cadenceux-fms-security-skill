@@ -83,8 +83,23 @@ finding with a priority and an owner (who fixes it: the developer, the hosting p
   breach or someone with access leaving, is a finding. A restored file brings back its accounts'
   passwords as they were on the day of that backup, so the plan resets them after a restore.
 - **Standby Server (26.0.1+).** A standby takes over after hardware or site failure, switched
-  manually in the Admin Console. It doesn't undo a compromise: data and settings are replicated
-  to it too, so it never replaces a backup from before an intrusion.
+  manually in the Admin Console, or automatically from 26.1.1 when the primary's Database Server
+  quits or the primary can't be reached (a virtual IP follows the primary; Windows needs a
+  failover cluster). It doesn't undo a compromise: data and settings are replicated to it too,
+  so it never replaces a backup from before an intrusion.
+- **Remote Backup (26.1.1).** Admin Console warns when remote backup tasks fall 20 minutes or
+  more behind: ask whether the owner has seen that banner. A drive connected with **Exclude
+  external container data** backs up only the database files, so its restores and downloads have
+  no external container data: if containers are stored externally, that copy alone isn't a full
+  restore, a finding against the data-loss limit unless the containers are backed up elsewhere.
+- **Windows known issue (FileMaker Server 26.1.1 with Windows update KB5126646).** Remote backups
+  of files, container folders or container files whose names the system code page can't
+  represent (CJK, Cyrillic, emoji on code page 1252) upload as 0 bytes with no error, and fail to
+  restore. If `tar --version` on the server prints `bsdtar 3.8.9`, the machine is affected: ask
+  whether any hosted file or container name has such characters. Claris's workaround is the
+  system locale option "Beta: Use Unicode UTF-8 for worldwide language support" and a restart;
+  backups uploaded before the change stay unusable until the next full backup. High while
+  affected backups are the only off-network copy.
 - **Backup rules.** Never open, edit or move an original backup: work on a copy. Don't point
   third-party backup software at live hosted files; let FileMaker Server make the backup, then
   back up that copy. A hosting provider can also go down for days: know what the owner holds
@@ -102,7 +117,7 @@ finding with a priority and an owner (who fixes it: the developer, the hosting p
 
 Match the server's version against `security-advisories.md` with `scripts/fms_advisories.py
 <version>`, which also checks NVD live. The admin review reports how many published issues
-affect the version it reads. Latest releases per line, checked 2026-10-31: **26.0.3**,
+affect the version it reads. Latest releases per line, checked 2026-12-04: **26.1.1**,
 **22.0.7**, **21.1.8**; line 20 and older are unsupported. When Claris ships a release, update
 `latest` in `advisories.json`, the tables in `security-advisories.md`, and `LATEST` in
 `scripts/fms_admin_review.py`.
