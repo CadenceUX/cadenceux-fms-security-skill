@@ -26,6 +26,8 @@ own risk, against servers you're authorised to test.
 
 When this skill is active, Claude will:
 
+- Offer three checks: scan one server, sweep several servers' logs together, or scan each server
+  then sweep them all
 - Confirm you're authorised to test the server, and record which services are meant to be used
 - Ask for the data owner's recovery expectations: whether there's a Disaster Recovery (DR) plan,
   how much data they could lose, and how long the server could be down
@@ -61,6 +63,12 @@ When this skill is active, Claude will:
   re-test after you fix things
 - Switch to containment steps if the evidence points to an attack in progress, and help choose
   a backup from before the attack to restore
+
+## fms-sweep
+
+To sweep many servers on a schedule, fms-sweep, CadenceUX's paid app, runs the same checks without a
+model: it downloads each server's logs itself, scans and sweeps every server in one run, and keeps
+each server's history, accepted risks and blocked addresses.
 
 ## What it won't do
 

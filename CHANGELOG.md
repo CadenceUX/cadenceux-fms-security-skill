@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.6.0] — 2026-12-03
+
+### Added
+
+- The workflow opens by offering three checks, scan one server, sweep several servers' logs
+  together, or scan each server then sweep, with what each needs and which steps it runs. A sweep
+  alone asks only the intake it needs and saves its own report, `FMS sweep - <date>.md`.
+- One mention of fms-sweep, CadenceUX's paid app, for users sweeping many servers on a schedule;
+  the same in the README.
+- Eval `choose-scan-or-sweep`: the three checks are offered before anything starts.
+
+### Changed
+
+- The FMS Scanner app is now fms-sweep everywhere outside this changelog, and its Global Report
+  the Sweep: `scripts/fms_log_sweep.py` (the printed report opens `# Sweep:`), its test and
+  `references/scripts.md`. Step 7 is now "Sweep: several servers together", and the description
+  names the sweep; "(live from NVD)" left the description to keep it under 1,024 characters (the
+  body still says it).
+- `fms_log_sweep.py`'s default logs folder for fms-sweep's job form is
+  `~/Library/Application Support/fms-sweep/logs`, where the app has kept them since 29 Nov 2026.
+  The `--logs` form is unchanged.
+
+### Not carried
+
+- The runner's newer judging rules (a week's grace after a Server Update, deleting logs after a
+  sweep): they belong to fms-sweep.
+
 ## [1.5.0] — 2026-11-30
 
 The FMS Scanner app's (fms-sweep runner 1.0.184) changes to the shared scripts, carried into the

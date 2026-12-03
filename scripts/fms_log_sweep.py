@@ -3,17 +3,17 @@
 
     python3 fms_log_sweep.py --logs <folder> [--out <result.json>] [--verified-addresses a,b]
                              [--verified-computers name,name] [--lookups]
-    python3 fms_log_sweep.py [job.json] [result.json]      (the FMS Scanner app's form)
+    python3 fms_log_sweep.py [job.json] [result.json]      (fms-sweep's form)
 
 --logs is a folder holding one sub-folder or .zip per server, named for the server (fms1.example.com or
 fms1.example.com.zip); a download folder named <server>-YYYY-MM-DD-HHMMSS also works, and the newest per server is
 used. Each holds that server's Event, Access, fmdapi and fmodata logs. It prints a short summary (a few KB: the report's
-top and a numbered What to do, as the FMS Scanner app shows them, then the lists behind it) and
+top and a numbered What to do, as fms-sweep shows them, then the lists behind it) and
 writes everything to --out (default: global-review.json in the current folder). --lookups looks up who owns each
 attacking address (reverse DNS, and RDAP for the busiest); without it nothing leaves this machine.
 
-The FMS Scanner app starts it through fms_scan_runner.py --sweep-logs, with a job file, and it reads the newest
-download of each server in ~/Desktop/fms-security/logs. Either way it reports:
+fms-sweep starts it through fms_scan_runner.py --sweep-logs, with a job file, and it reads the newest
+download of each server in ~/Library/Application Support/fms-sweep/logs. Either way it reports:
 
   attackers   addresses that failed to sign in the way attack tools do (admin-type names, many names, many files,
               many servers, a high rate, or names built from the server's own files and hostname), with whether they
@@ -44,12 +44,12 @@ import urllib.request
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# Beside fms_logcheck.py in the skill's scripts folder; in the scanner app's runner, the skill sits in skill/scripts
+# Beside fms_logcheck.py in the skill's scripts folder; in fms-sweep's runner, the skill sits in skill/scripts
 sys.path.insert(0, os.path.join(HERE, "skill", "scripts"))
 sys.path.insert(0, HERE)
 from fms_logcheck import GENERIC, hide_typed_password  # noqa: E402
 
-LOGS_ROOT = "~/Desktop/fms-security/logs"
+LOGS_ROOT = "~/Library/Application Support/fms-sweep/logs"
 CACHE_VERSION = 7
 FOLDER = re.compile(r"^(?P<host>.+)-(?P<when>\d{4}-\d\d-\d\d-\d{6})$")
 STAMP = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)? ([+-]\d{4})\t")
@@ -313,7 +313,7 @@ PRIVATE = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192
 
 
 def list_logs(root=LOGS_ROOT):
-    """Each server's newest download: when it was downloaded, and the dates its logs cover once a Global Report has read it."""
+    """Each server's newest download: when it was downloaded, and the dates its logs cover once a Sweep has read it."""
     root = os.path.expanduser(root)
     cache = os.path.join(root, ".sweep-cache")
     found = []
@@ -876,7 +876,7 @@ def stage(logs, work):
 
 
 def when(t):
-    """'2026-11-22 15:47' -> '22 Nov 2026, 3:47 pm', as the FMS Scanner app shows a time."""
+    """'2026-11-22 15:47' -> '22 Nov 2026, 3:47 pm', as fms-sweep shows a time."""
     try:
         d = datetime.datetime.strptime(t[:16], "%Y-%m-%d %H:%M")
     except (TypeError, ValueError):
@@ -889,7 +889,7 @@ def plural(k, one, many=None):
 
 
 def what_to_do(r):
-    """The report's numbered steps, worst first, worded as the FMS Scanner app words them."""
+    """The report's numbered steps, worst first, worded as fms-sweep words them."""
     t, s = [], r["summary"]
     hi = [x for x in r["failed_then_signed_in"] if x["risk"] == "High"]
     if hi:
@@ -932,10 +932,10 @@ def what_to_do(r):
 
 
 def header(r):
-    """The top of the report, as the FMS Scanner app's Global Report shows it."""
+    """The top of the report, as fms-sweep's Sweep shows it."""
     s, f, lo = r["summary"], r["summary"]["failed_then_signed_in"], r["summary"].get("left_out", {})
     hosts = r.get("hosts") or []
-    lines = [f"# Global Report: {hosts[0] if len(hosts) == 1 else plural(len(hosts), 'server')}",
+    lines = [f"# Sweep: {hosts[0] if len(hosts) == 1 else plural(len(hosts), 'server')}",
              f"Run {when(r['generated'])} ({r.get('timezone', '')}). The logs cover {when(r['from'])} to {when(r['to'])}. "
              "Times are this machine's."]
     if s.get("attacks_from"):
@@ -964,7 +964,7 @@ def header(r):
 
 
 def brief(r, out):
-    """What an Agent reads: the report's top and What to do, as the FMS Scanner app shows them, then the first SHOWN of
+    """What an Agent reads: the report's top and What to do, as fms-sweep shows them, then the first SHOWN of
     each list. The rest stays in the --out file."""
     s, lines = r["summary"], []
     add = lines.append

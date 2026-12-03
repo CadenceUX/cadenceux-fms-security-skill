@@ -279,7 +279,7 @@ check("command line: everything is written to --out, and the logs folder is left
       json.load(open(cli_out))["servers_read"] == 2 and sorted(os.listdir(LOGS)) == before)
 top = p.stdout.split("# The lists behind it")[0]
 check("command line: the report opens as the scanner app's does, with the counts and the sign-in line",
-      top.startswith("# Global Report: 2 servers") and "failed sign-ins that look like attacks, of" in top
+      top.startswith("# Sweep: 2 servers") and "failed sign-ins that look like attacks, of" in top
       and "accounts failed, then signed in: high / worth a look" in top and "attacking addresses also signed in" in top)
 todo = top.split("## What to do")[1]
 check("command line: What to do, numbered and worst first, the attackers that signed in first",
