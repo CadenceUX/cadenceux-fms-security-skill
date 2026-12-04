@@ -16,6 +16,7 @@ FileMaker web services and ports 443 and 5003 against --intended, and writes:
 Usage:
     python3 fms_scan.py <hostname> [--logs <zip or folder>] [--since "YYYY-MM-DD HH:MM"] [--version <FMS version>]
                         [--intended "FileMaker Pro and Go, WebDirect"] [--out <folder>] [--no-exposure] [--offline]
+                        [--verified-addresses a,b] [--verified-computers name,name]
 
   --since      default: everything in the logs (the log check alone defaults to the last 24 hours)
   --intended   the services the server is meant to offer, from intake: FileMaker Pro and Go, WebDirect, Data API,
@@ -23,6 +24,9 @@ Usage:
                FileMaker web port is questioned
   --out        default: fms-scan-<hostname>-<date> in the current folder
   --offline    nothing looked up online (also FMS_SCANNER_OFFLINE)
+  --verified-addresses, --verified-computers
+               staff the user has confirmed, passed to the log review: their failures are left out, so the verdict
+               isn't "Possible compromise" because of someone in the office mistyping
 
 Read-only, like each check it runs. Standard library only.
 """
@@ -135,7 +139,11 @@ def main():
         findings += advisory_findings(adv)
     if logs:
         print("Reading the logs...", file=sys.stderr)
-        ran["logs"] = run("fms_logcheck.py", [os.path.expanduser(logs), since, "--brief", "--save", p("logcheck.txt")],
+        staff = []
+        for name in ("--verified-addresses", "--verified-computers"):
+            if arg(args, name):
+                staff += [name, arg(args, name)]
+        ran["logs"] = run("fms_logcheck.py", [os.path.expanduser(logs), since, "--brief", "--save", p("logcheck.txt")] + staff,
                           p("logcheck-brief.txt"))
         if os.path.exists(p("logcheck.txt")):
             findings += parse_logcheck(open(p("logcheck.txt"), encoding="utf-8").read(), warnings)

@@ -6,6 +6,7 @@ Run: python3 test_fms_log_sweep.py
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -296,6 +297,131 @@ p2 = subprocess.run([sys.executable, os.path.join(HERE, "fms_log_sweep.py"), "--
                     capture_output=True, text=True)
 check("command line: a missing folder says what --logs needs", p2.returncode != 0 and "isn't a folder" in p2.stderr)
 shutil.rmtree(LOGS)
+
+
+# ---- 1.8.0: what a three-server sweep from browser downloads taught (all made up: example.com, documentation addresses)
+SCRIPT = os.path.join(HERE, "fms_log_sweep.py")
+
+
+def cli_run(*args):
+    return subprocess.run([sys.executable, SCRIPT, *args], capture_output=True, text=True)
+
+
+def write(folder, name, rows):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, name), "w") as f:
+        f.writelines(rows)
+
+
+def admin_ok(host, ip, minute=0, hour=9, day=20):
+    return (f"{stamp(host, minute, 0, hour, day)}\tInformation\t500\t{host}\tAdministrator connected: "
+            f'"admin [{ip}]" (Admin Console).\n')
+
+
+L2 = tempfile.mkdtemp(prefix="fms_sweep_cov_")
+one, two = os.path.join(L2, "one.example.com"), os.path.join(L2, "two.example.com")
+# An attack on day 12, but one.example.com's Access log only starts on day 28: a sign-in in between can't be ruled out
+attack = [fail("one.example.com", "198.51.100.200", ["admin", "fmadmin", "fmsadmin", "test"][i % 4], f"F{i % 5}.fmp12",
+               minute=i % 60, hour=3, day=12) for i in range(120)]
+write(one, "Event.log", attack)
+write(one, "Access.log", [opened("one.example.com", "203.0.113.5", "jane", day=28)])
+# The file list, answered to the attacker before its first failure
+write(one, "fmdapi.log", ["2026-11-12 02:50:00.000 +1100\t0\tINFO\t198.51.100.200\t\tGET\t/fmi/data/vLatest/databases\t100\n"])
+# A browser's second download of two.example.com's Event log, and a log the sweep doesn't read
+write(two, "Event (1).log", [fail("two.example.com", "198.51.100.201", "admin", f"G{i}.fmp12", minute=i, hour=4, day=20)
+                             for i in range(8)])
+write(two, "Access.log", [opened("two.example.com", "203.0.113.5", "jane", day=1)])
+write(two, "TopCallStats.log", ["x\n"])
+gap_out = os.path.join(L2, "..", "cov-review.json")
+p = cli_run("--logs", L2, "--out", gap_out)
+top = p.stdout.split("# The lists behind it")[0]
+rg = json.load(open(gap_out))
+check("coverage: an Access log that starts after the attacks is no pass",
+      "\u2713 None of the attacking addresses" not in top and "where the logs can tell" in top
+      and any(g["server"] == "one.example.com" and g["log"] == "Access" for g in rg["summary"]["coverage_gaps"])
+      or print(top[-900:]))
+check("coverage: What to do asks for the older logs first", "**Download the older logs for one.example.com**" in top)
+check("coverage: the logs read are listed with their dates, and a missing log is named",
+      "## Logs read" in p.stdout and "one.example.com: Event" in p.stdout and "Access 2026-11-2" in p.stdout)
+check("names: a browser's 'Event (1).log' is read as Event.log, and said so",
+      "two.example.com: Event (1).log read as Event.log" in p.stdout
+      and any(s["server"] == "two.example.com" and s["failures"] == 8 for s in rg["servers"]))
+check("names: a log the sweep doesn't read is named, not skipped silently", "TopCallStats.log not read" in p.stdout)
+a = next(x for x in rg["attackers"] if x["address"] == "198.51.100.200")
+check("file list: when and how the attacker was first given it",
+      a["file_lists_answered"] == 1 and a["file_list_first"].startswith("2026-11-1") and "Data API (GET /fmi/data/vLatest/databases)"
+      == a["file_list_via"] and "given the file list 1 times via Data API" in p.stdout)
+# Add the older Access log: the attack is covered, and the pass comes back
+write(one, "Access-old.log", [opened("one.example.com", "203.0.113.5", "jane", day=1)])
+write(one, "fmdapi-old.log", ["2026-11-01 00:00:00.000 +1100\t0\tINFO\t203.0.113.5\t\tGET\t/fmi/data/vLatest/productInfo\t100\n"])
+p = cli_run("--logs", L2, "--out", gap_out)
+check("coverage: with Access-old.log the attack is covered and the pass is back",
+      "\u2713 None of the attacking addresses ever signed in." in p.stdout and not json.load(open(gap_out))["summary"]["coverage_gaps"])
+# A second copy beside the real log: the real one is read, the copy named
+write(two, "Event.log", [fail("two.example.com", "198.51.100.201", "admin", minute=1, hour=4, day=20)])
+p = cli_run("--logs", L2, "--out", gap_out)
+check("names: with Event.log and Event (1).log both there, the real one is read and the copy named",
+      "Event (1).log not read: Event.log is already there" in p.stdout)
+shutil.rmtree(L2)
+
+# The server's own address: a tool on the server calling its public name fails as Admin a few times, and signs in to
+# the Admin Console thousands of times. Neither it nor a --server-addresses address is an attack
+L3 = tempfile.mkdtemp(prefix="fms_sweep_own_")
+own = os.path.join(L3, "one.example.com")
+write(own, "Event.log", [fail("one.example.com", "192.0.2.50", n, minute=i, hour=6) for i, n in enumerate(["Admin", "admin", "admim"] * 3)]
+      + [admin_ok("one.example.com", "192.0.2.50", minute=m) for m in range(5)]
+      + [fail("one.example.com", "192.0.2.51", n, minute=i, hour=7) for i, n in enumerate(["Admin", "admin", "root"] * 3)]
+      + [fail("one.example.com", "198.51.100.210", n, f"F{i}.fmp12", minute=i, hour=8) for i, n in enumerate(["admin", "fmsadmin"] * 4)])
+write(own, "Access.log", [opened("one.example.com", "203.0.113.5", "jane", day=1)])
+own_out = os.path.join(L3, "..", "own-review.json")
+p = cli_run("--logs", L3, "--out", own_out, "--server-addresses", "192.0.2.51")
+ro = json.load(open(own_out))
+listed = {x["address"] for x in ro["probes"] + ro["attackers"]} | {b["address"] for b in ro["block"]}
+check("own address: an address that signs in to the Admin Console isn't a probe or on the block list", "192.0.2.50" not in listed)
+check("own address: a --server-addresses address counts with the servers themselves",
+      "192.0.2.51" not in listed and ro["summary"]["left_out"]["private"] == 9 and "192.0.2.51" in p.stdout)
+check("own address: a real probe beside them is still listed", "198.51.100.210" in listed)
+check("own address: the attacks start with the real attacker, not the server",
+      ro["summary"]["attacks_from_address"] == "198.51.100.210")
+check("own address: an Admin Console sign-in that also failed is listed to confirm, not hidden",
+      any(x["address"] == "192.0.2.50" and x["sign_ins"] == 5 and x["failures"] == 9 for x in ro["admin_console"])
+      and "## Admin Console sign-ins: 1" in p.stdout and "**Confirm who signs in to the Admin Console from 192.0.2.50.**" in p.stdout)
+fake = S.server_addresses_of(["one.example.com", "OttoLabel"], resolve=lambda h: (h, [], ["192.0.2.60"]))
+check("own address: hostnames are resolved, labels aren't", fake == {"192.0.2.60"})
+shutil.rmtree(L3)
+
+# Verified staff signing in after attackers failed on the same account: one line and a rename, not a row each
+L4 = tempfile.mkdtemp(prefix="fms_sweep_staff_")
+st = os.path.join(L4, "one.example.com")
+write(st, "Event.log", [fail("one.example.com", "198.51.100.220", n, f"F{i % 4}.fmp12", minute=i % 60, hour=2)
+                        for i, n in enumerate(["Admin", "fmadmin", "fmsadmin", "test", "root"] * 30)]
+      + [fail("one.example.com", "203.0.113.70", "Admin", minute=m, hour=5, client="Admin (Office iMac)", door="fmapp")
+         for m in (0, 4, 8)])
+write(st, "Access.log", [opened("one.example.com", "203.0.113.70", "Admin", minute=10, hour=5, client="Admin (Office iMac)"),
+                         opened("one.example.com", "203.0.113.5", "jane", day=1)])
+st_out = os.path.join(L4, "..", "staff-review.json")
+p = cli_run("--logs", L4, "--out", st_out, "--verified-computers", "Office iMac")
+rs = json.load(open(st_out))
+check("staff: a verified sign-in after failures isn't a row of its own",
+      not any(x["from"] == "203.0.113.70" for x in rs["failed_then_signed_in"]))
+check("staff: it's counted once, with the account attackers were guessing",
+      rs["summary"]["staff_signed_in_after_failures"]["runs"] == 1
+      and rs["summary"]["staff_signed_in_after_failures"]["attacked_accounts"] == ["Admin on one.example.com"]
+      and "Verified staff: 1 more" in p.stdout)
+check("staff: What to do says to rename the account staff use", "**Rename Admin on one.example.com.**" in p.stdout)
+shutil.rmtree(L4)
+
+# The command line: help never sweeps, and an unknown option says so
+stray = os.path.join(HERE, "sweep-logs-result.json")
+had = os.path.exists(stray)
+h = cli_run("--help")
+check("help: --help prints the usage and sweeps nothing", h.returncode == 0 and "--logs <folder>" in h.stdout
+      and (had or not os.path.exists(stray)))
+check("help: no arguments prints the usage too", "--logs <folder>" in cli_run().stdout)
+u = cli_run("--verbose")
+check("help: an unknown argument without --logs is refused", u.returncode != 0 and "Unknown arguments" in u.stderr)
+u = cli_run("--logs", ".", "--quiet")
+check("help: an unknown option with --logs is refused", u.returncode != 0 and "Unknown option: --quiet" in u.stderr)
 
 shutil.rmtree(ROOT)
 print(f"\n{sum(results)} of {len(results)} passed")

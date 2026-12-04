@@ -1,5 +1,64 @@
 # Changelog
 
+## [1.8.0] — 2026-12-04
+
+What a sweep and scan of several servers, with logs downloaded in a browser and no SSH, showed
+the skill missing.
+
+### Fixed
+
+- **`fms_log_sweep.py` no longer claims "✓ None of the attacking addresses ever signed in" when
+  a server's Access log starts after the attacks there began.** The top now says it can't tell
+  for that server and gives both dates, and What to do asks for Access-old.log first. Only the
+  Access log decides this, because Data API and OData sessions open the files too.
+- **`fms_log_sweep.py --help`, or no arguments, prints the usage.** Before, it ran fms-sweep's job
+  form: it read the app's logs folder, looked up owners by default and wrote
+  `sweep-logs-result.json` beside the script. The job form now needs a `.json` job file (as
+  fms-sweep's runner passes), and an unknown option is refused.
+- **A browser's copy of a log is read.** `Event (1).log` is read as `Event.log`, and the sweep
+  says so. With both present, the real one is read and the copy named. A `.log` it doesn't read
+  is named rather than skipped silently.
+- **A server's own public address is no longer an attacker.** A tool on the server calling its
+  public name fails like one, and had headed the timeline and landed on the block list. New
+  `--server-addresses` counts those addresses with the servers themselves, and `--lookups` also
+  resolves folders named for hostnames.
+- **An address that signs in to the Admin Console is never a probe to block.** It knows the admin
+  password, so it's listed under the new **Admin Console sign-ins**, with any failures, and What
+  to do asks who it is. A real sweep had put an administrator's address on Block now for its
+  mistyped Admin Console passwords.
+
+### Added
+
+- **Logs read**: the sweep's summary lists each server's logs with their first and last dates,
+  and names a server with no Access.log. `global-review.json` carries `logs_read`,
+  `summary.coverage_gaps` and `staged` (files renamed or not read).
+- **Verified staff in the scan**: `fms_scan.py` and `fms_logcheck.py` take
+  `--verified-addresses` and `--verified-computers`, matching the sweep, so a mistyped password
+  from the office no longer keeps the verdict at "Possible compromise".
+- **Verified staff are one line in "failed, then signed in"**, not a row per sign-in. When
+  attackers failed on the same account first, What to do says to rename it: the password staff
+  use is the one being guessed.
+- **How an attacker got the file list**: a sustained attack's row says how many times, which
+  request (`GET /fmi/data/…/databases` or OData) and when it was first answered.
+- `references/log-review.md`: **Getting the logs**, for people with only the Admin Console or
+  OttoFMS. Which files to take, a folder per server, browser copy names, and why a password
+  manager's browser sign-in can't feed a terminal.
+- `references/report-format.md`: **Several servers in one report**, for a sweep followed by
+  scans of the same servers.
+- Six evals: Event logs alone, an Access log that starts too late, a server's own address on the
+  block list, logs without SSH, the file list after the Data API is off, and verified staff in a
+  scan.
+
+### Changed
+
+- `SKILL.md`:
+  - Intake asks for staff computer names and points to Getting the logs.
+  - With no intended services, it proposes them from what verified staff use.
+  - A reported fix is re-tested from outside at once, and stays "reported fixed, not yet
+    re-tested" until it is.
+- The sweep's cache version is 8: each download is read again once, for its log dates and Admin
+  Console sign-ins.
+
 ## [1.7.0] — 2026-12-04
 
 FileMaker Server 26.1.1 (December 2026) and FileMaker Pro 26.1.1, from Claris's release notes.

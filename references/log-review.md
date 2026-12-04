@@ -3,6 +3,7 @@
 ## Contents
 - What the automated attacks do
 - Which logs to collect
+- Getting the logs
 - Running the log check
 - Reading each section
 - Several servers together
@@ -56,6 +57,28 @@ FileMaker Server in Docker: copy the folders out with `docker cp <container>:"<p
 
 Ask the user to pull logs **before** restarting or upgrading the server, and to copy them off
 the server at least daily while a review is open.
+
+## Getting the logs
+
+Whoever looks after the server often has no SSH or remote desktop, only the Admin Console or a
+management tool such as OttoFMS. Both download logs in a browser, one file or one zip at a time.
+
+| From | How | Take |
+|---|---|---|
+| OttoFMS | Its **Logs** page, one file at a time | Access.log and Access-old.log, Event.log and Event-old.log, fmdapi.log and fmodata.log (with their `-old` copies when listed) |
+| Admin Console | **Logs**, download where the version offers it | The same files |
+| SSH, remote desktop or the hosting provider | Zip the whole Logs folder (paths above) | Everything |
+
+- **Access.log first.** Event.log shows the failures; only Access.log shows who got in. A first
+  download is often Event.log alone: check what arrived before running anything.
+- **Its dates matter as much as the file.** Access.log rolls over by size, so on a busy server it
+  can start after an attack: take Access-old.log too.
+- **Save each server's files in a folder of its own**, named for the server (a hostname, or the
+  label OttoFMS uses). A browser saving a second `Event.log` calls it `Event (1).log`; the sweep
+  reads it as `Event.log` and says so.
+- **Credentials stay with the user.** A password manager's browser sign-in can't feed `ssh` or
+  `sudo` in a terminal, and its SSH agent only serves keys saved as SSH Key items. With only
+  passwords, the user runs the copy commands and types each password themselves.
 
 ## Running the log check
 
@@ -224,10 +247,32 @@ What keeps staff off these lists: one wrong password across a multi-file solutio
 (failures within 10 seconds), a school or office network trying its own names isn't an attack,
 and a device retrying a real person's saved password isn't file after file. Private addresses
 and the server itself are left out, and so are the addresses and computers given with
-`--verified-addresses` and `--verified-computers`.
+`--verified-addresses` and `--verified-computers`. Verified staff who signed in after failures
+aren't listed one by one: they're counted in one line, and when attackers were failing on the
+same account, What to do says to rename it, because the password staff use is the one being
+guessed.
+
+Three checks keep the sweep honest about what it can't see:
+
+- **Logs read** lists each server's logs with their first and last dates, any file renamed (a
+  browser's `Event (1).log`) and any file not read. A server with no Access.log is named.
+- **Can't tell.** When a server's Access log starts after the attacks there began, a sign-in in
+  between can't be ruled out: the top says "can't tell" for that server instead of a pass, and
+  What to do asks for Access-old.log first.
+- **The servers' own addresses.** A script or tool on the server calling its own public name
+  fails like an attacker. Give those addresses with `--server-addresses` (or `--lookups`, which
+  resolves folders named for hostnames) so they count with the server, never on the block list.
+  An address that signs in to the Admin Console knows the admin password: it's the server's own
+  tooling, an administrator, or a compromise. It's never filed as a probe or put on the block
+  list: it's listed under **Admin Console sign-ins**, and What to do asks who it is when it also
+  failed. Confirm each one; if nobody can say, change the admin password and follow
+  `references/incident-response.md`.
 
 Each address's reasons say why it's listed ("admin-type names", "24 tries in 10 minutes",
-"32 files", "signed in as admin", "signed in before the failures started"). The block list
+"32 files", "signed in as admin", "signed in before the failures started"). A sustained attack
+that was given the file list says when and how ("given the file list 40 times via Data API (GET
+/fmi/data/v1/databases), first …"): turning that service off closes only that way of asking, and
+FileMaker Pro and Go and WebDirect still list the files until Filter Databases is on. The block list
 puts attackers that signed in first, then sustained attacks, then probes worth blocking.
 
 The printed summary opens with the report's top and a numbered What to do, worst first: who to

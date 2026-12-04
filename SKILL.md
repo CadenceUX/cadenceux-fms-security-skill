@@ -19,7 +19,7 @@ compatibility: >-
   The file audit needs FileMaker Pro to make Save a Copy as XML exports. Claris ADK is optional.
 metadata:
   author: Darrin Southern, CadenceUX
-  version: "1.7.0"
+  version: "1.8.0"
 ---
 
 # FileMaker Server security check
@@ -112,7 +112,7 @@ FMS security check:
 ### 1. Intake
 
 Ask in one message (with the ask-user tool where the surface has one). For a sweep alone, ask
-only 1 (for every server), 2, 5 and 7.
+only 1 (for every server), 2, 5, 7 and 9.
 
 1. Server hostname, and confirmation the user owns or manages it, or has permission to test it.
 2. Who hosts it (own hardware, cloud, a hosting provider) and who else holds admin access:
@@ -121,7 +121,10 @@ only 1 (for every server), 2, 5 and 7.
 4. Which services are meant to be used: FileMaker Pro and Go, WebDirect, Data API, OData,
    ODBC/JDBC, XML, PHP, Admin Console, Admin API. This is the **intended exposure**; every finding
    is judged against it.
-5. Where the logs are: the whole Logs folder as a zip, and the web-server access log.
+5. Where the logs are: the whole Logs folder as a zip, and the web-server access log. Many people
+   have no SSH, only the Admin Console or a tool such as OttoFMS: both download logs in a browser.
+   "Getting the logs" in [references/log-review.md](references/log-review.md) lists which files to
+   take; Access.log (and Access-old.log) matters most, because it's what shows who got in.
 6. Which hosted files exist, including deployment and utility files, and whether the user can
    open each with a [Full Access] account in FileMaker Pro (needed for the file audit).
 7. Whether code execution is available here (Claude Code), or the user will run commands.
@@ -130,6 +133,9 @@ only 1 (for every server), 2, 5 and 7.
    before it hurts the business; who is called when it happens; and when passwords were last
    reset (the date only, never the password). If they're unknown, record "to agree with the
    owner" and carry on: the gap becomes a finding, never a reason to stop.
+9. Staff and offices, to leave out of the attack lists: office addresses and, easier for most
+   people, the **computer names** staff use (as Access.log shows them). Record them only once the
+   user confirms each.
 
 ### 2. Run the scan
 
@@ -142,7 +148,11 @@ python3 scripts/fms_scan.py <hostname> --logs <logs.zip or folder> --version <FM
 
 Run it from the user's working folder (where the report goes), giving the script's full path; don't
 `cd` into the skill. Leave out `--logs` or `--version` when there are none; the version is then read from outside if
-the server shows it. It runs the exposure check (82 ports, the certificate, the FileMaker web
+the server shows it. Add `--verified-addresses a,b` and `--verified-computers name,…` once staff
+are confirmed, so their mistyped passwords don't make the verdict "Possible compromise". With no
+intended services from intake, propose a list from the ways in that verified staff actually use in
+the logs (FileMaker Pro and Go, WebDirect, Data API…) and confirm it, rather than leaving
+`--intended` out and questioning every service. It runs the exposure check (82 ports, the certificate, the FileMaker web
 paths, and what each open port says, with no sign-in), published issues for the services found
 and for FileMaker Server, and the whole log review. It saves everything in
 `fms-scan-<hostname>-<date>/`, writes `findings.json` and `report-draft.md`, and prints the summary.
@@ -202,7 +212,11 @@ place (small edits, not a rewrite):
 fill every TODO from intake and the user's answers, rewrite each row in plain English for the
 server's owner, add the server settings and file audit findings, set owners, and save it as
 `FMS security check - <server> - <YYYY-MM-DD>.md` (or put it in the reply where no files can be
-written). After the user fixes items, re-run `fms_scan.py` and update the Status column. Suggest a
+written). When the user says they've fixed something that shows from outside (a service turned
+off, a page restricted), re-run `fms_scan.py <hostname>` without `--logs` straight away: it takes
+seconds, and a fix reported for "all the servers" can turn out to cover only some. Mark a fix
+Fixed only once the re-test shows it; until then, "reported fixed, not yet re-tested".
+After the user fixes items, re-run `fms_scan.py` and update the Status column. Suggest a
 log check schedule from [references/log-review.md](references/log-review.md).
 
 ### 7. Sweep: several servers together
@@ -210,13 +224,20 @@ log check schedule from [references/log-review.md](references/log-review.md).
 For a sweep, or after scanning several servers, read their logs together: one address working
 through several servers, rotating-address campaigns spread across them, and attackers that also
 got in somewhere are invisible one server at a time. Ask for each server's Logs folder or zip in
-one folder, each named for its server (`fms1.example.com/` or `fms1.example.com.zip`), then:
+one folder, each named for its server (`fms1.example.com/` or `fms1.example.com.zip`; a label such
+as the server's OttoFMS name works too), then:
 
 ```bash
 python3 scripts/fms_log_sweep.py --logs <folder of servers> --out global-review.json
 ```
 
-Read only what it prints (a few KB); grep `global-review.json` for one address. It opens with the report's top
+Read only what it prints (a few KB); grep `global-review.json` for one address. Check its **Logs
+read** list first: each server's logs and their dates, and notes on files it renamed (a browser's
+`Event (1).log`) or didn't read. If the top says it **can't tell** whether an attacker got in on a
+server, its Access log starts after the attacks there began: ask for Access-old.log before
+reporting anything as a pass. Give the servers' own public addresses with `--server-addresses`
+(with `--lookups`, folders named for hostnames are resolved for this): a tool on the server calling
+its public name fails like an attacker, and must never land on the block list. It opens with the report's top
 (the counts and whether any attacking address signed in) and a numbered What to do, worded for the
 servers' owner: put both at the top of the report as printed, then add what the lists below them show. Nothing leaves
 the machine unless `--lookups` is added, which looks up who owns each attacking address; use it
@@ -228,7 +249,8 @@ also signed in, before or after the failures, is a possible compromise until it'
 list means, and add the results to each server's report. For a sweep alone, there's no server
 report: save the sweep as `FMS sweep - <YYYY-MM-DD>.md`, with the private and limits notes from
 [references/report-format.md](references/report-format.md) at the top, and say under Not checked
-that no server was scanned.
+that no server was scanned. When a sweep is followed by scans of the same servers, keep one report:
+"Several servers in one report" in [references/report-format.md](references/report-format.md).
 
 ## Without code execution
 

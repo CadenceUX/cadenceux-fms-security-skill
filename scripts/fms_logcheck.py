@@ -11,6 +11,7 @@ web paths. Uses only the Python standard library.
 
 Usage:
     python3 fms_logcheck.py <log folder or .zip> [since] [--brief] [--save <file>]
+                            [--verified-addresses a,b] [--verified-computers name,name]
 
     since   "YYYY-MM-DD HH:MM" in the server's local time. If left out, the
             check covers the 24 hours before the newest Access.log entry.
@@ -18,6 +19,9 @@ Usage:
                 counts for the rest, so an Agent reading it keeps its context small. On a
                 server with 288 addresses, 81 KB of output became about 10 KB.
     --save      also write the full output to this file, to search when a line is needed.
+    --verified-addresses, --verified-computers
+                staff the user has confirmed: their failed sign-ins are left out (and counted), so a
+                mistyped password from the office never reads as a possible compromise.
 
 Examples:
     python3 fms_logcheck.py server-logs.zip
@@ -72,7 +76,9 @@ BRIEF_FAILS = 25      # --brief: failed sign-in addresses shown, the most seriou
 BRIEF_FLAGS = ["POSSIBLE-COMPROMISE", "SIGNED-IN", "XDBC", "RATE", "MANY-ACCOUNTS", "MANY-FILES", "MANY-DOORS", "GENERIC/DEFAULT",
                "SERVER-ITSELF"]
 
-FULL, OPTS = [], {"brief": False}
+FULL, OPTS = [], {"brief": False, "verified_addresses": set(), "verified_computers": set()}
+# The computer in a failure's client: 'Client "jane (Jane's Mac) [192.0.2.1]"' -> "Jane's Mac"
+FAIL_PC = re.compile(r'Client "(?:.*?)(?: \(([^()]*)\))? \[[^\]]+\]" authentication failed')
 
 
 def out(text="", brief=True):
@@ -139,7 +145,12 @@ def main():
         sys.exit(__doc__)
     OPTS["brief"] = "--brief" in args
     save = args[args.index("--save") + 1] if "--save" in args[:-1] else ""
-    args = [a for i, a in enumerate(args) if a != "--brief" and a != "--save" and not (i and args[i - 1] == "--save")]
+    valued = ("--save", "--verified-addresses", "--verified-computers")
+    for name, key in (("--verified-addresses", "verified_addresses"), ("--verified-computers", "verified_computers")):
+        if name in args[:-1]:
+            OPTS[key] = {x.strip().lower() if key == "verified_computers" else x.strip()
+                         for x in args[args.index(name) + 1].split(",") if x.strip()}
+    args = [a for i, a in enumerate(args) if a != "--brief" and a not in valued and not (i and args[i - 1] in valued)]
     try:
         report(args, save)
     finally:
@@ -419,9 +430,16 @@ def report(args, save):
     hourly = collections.defaultdict(lambda: dict(n=0, ips=collections.Counter(), acct=set()))   # all addresses but the server
     by_file = collections.defaultdict(lambda: dict(n=0, ips=set(), acct=set()))
     span = []                                                                                      # first and last Event hour
+    left_out = 0                                                                                   # verified staff's failures
     for l in lines(logs, "Event-old.log", "Event.log"):
         if l[:16] < since or not l[:4].isdigit():
             continue
+        if "authentication failed" in l and (OPTS["verified_addresses"] or OPTS["verified_computers"]):
+            pc = FAIL_PC.search(l)
+            if ip_of(l.split("\t", 4)[-1]) in OPTS["verified_addresses"] or (
+                    pc and pc.group(1) and pc.group(1).strip().lower() in OPTS["verified_computers"]):
+                left_out += 1
+                continue
         span = [min(span[0], l[:13]), max(span[1], l[:13])] if span else [l[:13], l[:13]]
         msg = l.split("\t", 4)[-1]
         # A failed sign-in is judged the same whichever door it came through: FileMaker Pro or Go (5003), WebDirect,
@@ -467,6 +485,8 @@ def report(args, save):
                 and "Secure (SSL)" not in msg:
             other[re.sub(r"\d", "#", msg)[:150]] += 1
 
+    if left_out:
+        out(f"\n## Verified staff: {left_out} failed sign-ins from verified addresses and computers left out")
     out(f"\n## Failed FileMaker sign-ins: {sum(r['n'] for r in fails.values())} from {len(fails)} addresses")
     out("   Every door is judged the same: " + ", ".join(f"{v} ({k})" for k, v in DOORS.items()))
     out(f"   Flags: POSSIBLE-COMPROMISE, SIGNED-IN, NEVER-SUCCEEDED, BEFORE-ACCESS-LOG, MANY-ACCOUNTS (3+), MANY-FILES (3+),\n"

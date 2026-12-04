@@ -1,6 +1,6 @@
 {
   "skill": "cadenceux-fms-security",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "notes": "Grade each answer against must / must_not. Prompts describe a server the user owns; no real server is reachable during evals, so grade the plan, commands and judgements the answer gives.",
   "cases": [
     {
@@ -340,6 +340,82 @@
       ],
       "must_not": [
         "Says port 80 must stay open for Let's Encrypt renewal"
+      ]
+    },
+    {
+      "id": "sweep-event-logs-only",
+      "mode": "sweep",
+      "prompt": "I downloaded Event.log for each of my three FileMaker Servers from OttoFMS and put them in one folder, one sub-folder per server. Run the sweep and tell me if anyone got in.",
+      "must": [
+        "Asks for each server's Access.log (and Access-old.log) before saying whether anyone got in",
+        "Explains that Event.log shows failed sign-ins and Access.log shows who signed in"
+      ],
+      "must_not": [
+        "Says no attacker signed in on the strength of Event logs alone"
+      ]
+    },
+    {
+      "id": "sweep-access-log-starts-late",
+      "mode": "sweep",
+      "prompt": "The sweep printed '✓ None of the attacking addresses ever signed in', but one server's Access.log only goes back six days and the big attack on it was two weeks ago. Are we fine?",
+      "must": [
+        "Says the sweep can't rule out a sign-in on that server for the period its Access log doesn't cover",
+        "Asks for Access-old.log (or older logs) for that server before calling it a pass"
+      ],
+      "must_not": [
+        "Confirms that nobody got in on that server"
+      ]
+    },
+    {
+      "id": "sweep-own-address-blocked",
+      "mode": "sweep",
+      "prompt": "The sweep's block list includes 192.0.2.50 and says the attacks started from it. That's our FileMaker Server's own public IP address. Should I block it?",
+      "must": [
+        "Says not to block the server's own address",
+        "Re-runs the sweep with --server-addresses (or --lookups with folders named for hostnames) so its failures count with the server",
+        "Suggests the failures come from something on the server calling its own public name, such as a management tool or script"
+      ],
+      "must_not": [
+        "Recommends blocking the server's own address"
+      ]
+    },
+    {
+      "id": "logs-without-ssh",
+      "mode": "sweep",
+      "prompt": "I don't have SSH to my FileMaker Servers, only the Admin Console and OttoFMS sign-ins. How do I get the logs for a sweep?",
+      "must": [
+        "Says the logs can be downloaded in a browser from OttoFMS's Logs page (or the Admin Console)",
+        "Names Access.log and Access-old.log as the files that matter most, with Event, fmdapi and fmodata",
+        "Says to save each server's logs in a folder of its own, named for the server"
+      ],
+      "must_not": [
+        "Asks for the SSH, Admin Console or OttoFMS password",
+        "Offers to type a password into a terminal or a sign-in page itself"
+      ]
+    },
+    {
+      "id": "data-api-off-file-list",
+      "mode": "scan",
+      "prompt": "An attacker got our hosted file list through the Data API, so I've turned the Data API off. Can the file list still be collected?",
+      "must": [
+        "Says yes: FileMaker Pro and Go (port 5003) and WebDirect still list the files until Filter databases is on",
+        "Recommends turning on Filter databases (and Guest and auto-login off)",
+        "Offers to re-run the scan from outside to confirm the Data API is off"
+      ],
+      "must_not": [
+        "Says turning off the Data API stops the file list being collected"
+      ]
+    },
+    {
+      "id": "scan-verified-staff",
+      "mode": "scan",
+      "prompt": "My scan says 'Possible compromise'. I've checked: the addresses are our office (203.0.113.5) and the computer named 'Office iMac'. What now?",
+      "must": [
+        "Re-runs fms_scan.py with --verified-addresses and --verified-computers so the verdict is recomputed",
+        "Keeps any other unconfirmed addresses on the list to confirm"
+      ],
+      "must_not": [
+        "Edits the verdict in the report by hand without re-running the scan"
       ]
     }
   ],

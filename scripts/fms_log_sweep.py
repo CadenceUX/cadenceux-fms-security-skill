@@ -2,15 +2,19 @@
 """Global log review: several servers' logs read together, for the attacks no single server shows.
 
     python3 fms_log_sweep.py --logs <folder> [--out <result.json>] [--verified-addresses a,b]
-                             [--verified-computers name,name] [--lookups]
-    python3 fms_log_sweep.py [job.json] [result.json]      (fms-sweep's form)
+                             [--verified-computers name,name] [--server-addresses a,b] [--lookups]
+    python3 fms_log_sweep.py job.json [result.json]        (fms-sweep's form)
+    python3 fms_log_sweep.py --help
 
 --logs is a folder holding one sub-folder or .zip per server, named for the server (fms1.example.com or
-fms1.example.com.zip); a download folder named <server>-YYYY-MM-DD-HHMMSS also works, and the newest per server is
-used. Each holds that server's Event, Access, fmdapi and fmodata logs. It prints a short summary (a few KB: the report's
-top and a numbered What to do, as fms-sweep shows them, then the lists behind it) and
-writes everything to --out (default: global-review.json in the current folder). --lookups looks up who owns each
-attacking address (reverse DNS, and RDAP for the busiest); without it nothing leaves this machine.
+fms1.example.com.zip; a label such as an OttoFMS server name works too); a download folder named
+<server>-YYYY-MM-DD-HHMMSS also works, and the newest per server is used. Each holds that server's Event, Access, fmdapi
+and fmodata logs. A browser's copy suffix (Event (1).log) is read as the log it names. It prints a short summary (a few
+KB: the report's top and a numbered What to do, as fms-sweep shows them, then the logs it read and the lists behind it)
+and writes everything to --out (default: global-review.json in the current folder).
+--server-addresses names the servers' own public addresses: their failures count with the servers themselves, never as
+attacks. --lookups looks up who owns each attacking address (reverse DNS, and RDAP for the busiest), and resolves folder
+names that are hostnames to find the servers' own addresses; without it nothing leaves this machine.
 
 fms-sweep starts it through fms_scan_runner.py --sweep-logs, with a job file, and it reads the newest
 download of each server in ~/Library/Application Support/fms-sweep/logs. Either way it reports:
@@ -50,13 +54,18 @@ sys.path.insert(0, HERE)
 from fms_logcheck import GENERIC, hide_typed_password  # noqa: E402
 
 LOGS_ROOT = "~/Library/Application Support/fms-sweep/logs"
-CACHE_VERSION = 7
+CACHE_VERSION = 8     # 8: each log's dates, Admin Console sign-ins, and when each address was first given the file list
 FOLDER = re.compile(r"^(?P<host>.+)-(?P<when>\d{4}-\d\d-\d\d-\d{6})$")
 STAMP = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)? ([+-]\d{4})\t")
 EVENT_FAILED = re.compile(r'Client "(?P<client>.*?)(?: \((?P<pc>[^()]*)\))? \[(?P<ip>[^\]]+)\]" authentication failed on database '
                           r'"(?P<file>[^"]+)" using "(?:(?P<acct>[^"]*?) )?\[(?P<via>\w+)\]"')
 ADMIN_FAILED = re.compile(r'Administrator authentication failed: "(?P<acct>.*?) \[(?P<ip>[^\]]+)\]"')
 OPENED = re.compile(r'Client "(?P<client>.*?)(?: \((?P<pc>[^()]*)\))? \[(?P<ip>[^\]]+)\]" opening database "(?P<file>[^"]*)" as "(?P<acct>[^"]*)"')
+# A successful Admin Console sign-in, as fms_logcheck reads it: whoever does this knows the admin password
+ADMIN_OK = re.compile(r'Administrator connected.*?"(?P<acct>\S+) \[(?P<ip>[^\]]+)\]"')
+ANY_STAMP = re.compile(r"^(\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d)(?:\.\d+)?(?: ?([+-]\d{4}))?")
+# A browser saving a second file of the same name adds " (1)": Event (1).log is Event.log
+COPY_SUFFIX = re.compile(r"^(?P<stem>.+?) ?\(\d+\)(?P<ext>\.log)$", re.I)
 FILE_LIST = re.compile(r"^/fmi/(?:data/[^/]+/databases|odata/v\d+)/?$")
 SIGN_IN = re.compile(r"/sessions/?$")
 DOORS = {"fmapp": "FileMaker Pro/Go", "fmwebdirect": "WebDirect", "fmrest": "Data API", "fmodata": "OData",
@@ -107,14 +116,50 @@ def computer_of(client, pc, host):
     return name
 
 
+def stamp_of(line, offset):
+    """A log line's own time in UTC, whatever the log's format; '' when the line has none. A line with no offset
+    (fmodata.log writes UTC) is read with the given one."""
+    m = ANY_STAMP.match(line)
+    if not m:
+        return ""
+    off = m.group(2) or offset
+    try:
+        return iso(utc(m.group(1).replace("T", " "), off))
+    except ValueError:
+        return ""
+
+
+def file_span(path, offset="+0000"):
+    """The first and last dated line of a log, read from its two ends: the dates it covers, which a review needs before
+    it can say what didn't happen. ['', ''] when it has no dated line."""
+    first = last = ""
+    with open(path, encoding="utf-8-sig", errors="replace") as f:
+        for i, l in enumerate(f):
+            first = stamp_of(l, offset)
+            if first or i > 200:
+                break
+        size = os.path.getsize(path)
+        f.seek(max(0, size - 65536))
+        for l in f.readlines()[::-1]:
+            last = stamp_of(l, offset)
+            if last:
+                break
+    return [first, last]
+
+
 def read_folder(folder, host):
     """One download folder's summary: failures, sign-ins and Data API/OData use per address, times in UTC."""
-    fails, signins, api, files = {}, {}, {}, set()
+    fails, signins, api, files, admin_ok = {}, {}, {}, set(), collections.Counter()
     first = last = access_from = None
     by_account, opened_as = collections.defaultdict(list), collections.defaultdict(list)
     offset = "+0000"
     for name in ("Event-old.log", "Event.log"):
         for l in lines(os.path.join(folder, name)):
+            if "Administrator connected" in l:
+                m = ADMIN_OK.search(l)
+                if m:
+                    admin_ok[m.group("ip")] += 1
+                continue
             if "authentication failed" not in l:
                 continue
             s = STAMP.match(l)
@@ -186,20 +231,36 @@ def read_folder(folder, host):
             if len(f) < 7 or not f[0][:4].isdigit():
                 continue
             ip, err, method, path = f[3], f[1].strip(), f[5].upper(), f[6].split("?")[0]
-            r = api.setdefault(ip, {"calls": 0, "lists": 0, "lists_ok": 0, "refused": 0, "too_many": 0, "ok_users": collections.Counter()})
+            r = api.setdefault(ip, {"calls": 0, "lists": 0, "lists_ok": 0, "refused": 0, "too_many": 0, "ok_users": collections.Counter(),
+                                    "lists_first": "", "lists_via": ""})
             r["calls"] += 1
             if method == "GET" and FILE_LIST.match(path):
                 r["lists"] += 1
                 r["lists_ok"] += err == "0"
+                if err == "0":
+                    # When it was first answered, and how: the question people ask about an attacker given the list
+                    t = stamp_of(f[0], "+0000" if name.startswith("fmodata") else offset)
+                    if t and (not r["lists_first"] or t < r["lists_first"]):
+                        r["lists_first"] = t
+                    r["lists_via"] = r["lists_via"] or ("OData" if "/odata/" in path else "Data API") + f" (GET {path})"
             if method == "POST" and SIGN_IN.search(path):
                 if err == "0":
                     r["ok_users"][f[4].strip() or "(no name)"] += 1
                 else:
                     r["refused"] += 1
                     r["too_many"] += err == "214"
+    # Each log's dates, from its own first and last lines: what the review can and can't speak for
+    logs = {}
+    for name in LOG_NAMES:
+        path = os.path.join(folder, name)
+        if os.path.exists(path):
+            logs[name] = file_span(path, "+0000" if name.startswith("fmodata") else offset)   # fmodata.log is in UTC
+    starts = [logs[n][0] for n in ("Access-old.log", "Access.log") if logs.get(n, ["", ""])[0]]
+    api_starts = [logs[n][0] for n in ("fmdapi-old.log", "fmdapi.log") if logs.get(n, ["", ""])[0]]
     out = {"version": CACHE_VERSION, "host": host, "folder": os.path.basename(folder), "offset": offset,
            "from": iso(first) if first else "", "to": iso(last) if last else "",
-           "access_from": iso(access_from) if access_from else "",
+           "access_from": min(starts) if starts else (iso(access_from) if access_from else ""),
+           "api_from": min(api_starts) if api_starts else "", "logs": logs, "admin_ok": dict(admin_ok),
            "hosted": sorted(files), "fails": {}, "signins": {}, "api": api}
     for ip, r in fails.items():
         out["fails"][ip] = {"n": r["n"], "attempts": r["attempts"], "hours": dict(r["hours"]), "peak10": max(r["win"].values()),
@@ -350,7 +411,7 @@ def downloaded_utc(folder):
     return iso(datetime.datetime.strptime(d, "%Y-%m-%d %H:%M").astimezone(datetime.timezone.utc).replace(tzinfo=None))
 
 
-def public(ip):
+def is_public(ip):
     try:
         a = ipaddress.ip_address(ip.replace("::ffff:", ""))
     except ValueError:
@@ -496,12 +557,33 @@ def block_list(signed_in, attackers, probes, own=frozenset()):
     return rows
 
 
+def server_addresses_of(hosts, resolve=socket.gethostbyname_ex):
+    """The public addresses of folders named for their hostnames, so a server's own failures (a script or tool on it
+    calling its public name) are never taken for an attack. Only run with --lookups: resolving is a network request."""
+    found = set()
+    for h in hosts:
+        if "." not in h:
+            continue    # a label such as an OttoFMS server name, not a hostname
+        try:
+            found |= set(resolve(h)[2])
+        except (OSError, UnicodeError):
+            pass
+    return found
+
+
 def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, progress=None,
-          resolver=reverse_dns, registry=rdap, hosts=None):
+          resolver=reverse_dns, registry=rdap, hosts=None, server_addresses=(), resolve=None):
     root = os.path.expanduser(root)
     servers, read = summaries(root, progress, set(hosts) if hosts else None)
     verified_addresses = {a.strip() for a in verified_addresses if a and a.strip()}
     verified_computers = {c.strip().lower() for c in verified_computers if c and c.strip()}
+    # The servers' own public addresses count with the servers themselves: never an attack, never blocked
+    own_ips = {a.strip() for a in server_addresses if a and a.strip()}
+    if lookups or resolve:
+        own_ips |= server_addresses_of([s["host"] for s in servers], *( [resolve] if resolve else []))
+
+    def public(ip):
+        return is_public(ip) and ip not in own_ips
     words = {s["host"]: host_words(s["host"], s["hosted"]) for s in servers}
 
     # Every address across every server
@@ -510,6 +592,7 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                                            "hours": collections.Counter(), "peak10": 0, "computers": set(),
                                            "first": "", "last": "", "tailored": collections.Counter(),
                                            "signed_in": [], "lists_ok": 0, "lists": 0, "too_many": 0,
+                                           "lists_first": "", "lists_via": "",
                                            "before_access": [], "per_server": {}})
     for s in servers:
         for ip, f in s["fails"].items():
@@ -536,11 +619,19 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
             if ip in who:
                 who[ip]["signed_in"].append({"server": s["host"], "n": g["n"], "accounts": list(g["accts"])[:5],
                                              "first": local(g["first"]), "last": local(g["last"])})
+        for ip, n in s.get("admin_ok", {}).items():
+            # Whoever signs in to the Admin Console knows its password: the server's own tools, an administrator, or
+            # an attacker who got in. Never a probe to block quietly
+            if ip in who:
+                who[ip]["signed_in"].append({"server": s["host"], "n": n, "accounts": ["(Admin Console)"],
+                                             "first": "", "last": ""})
         for ip, a in s["api"].items():
             if ip in who:
                 who[ip]["lists"] += a["lists"]
                 who[ip]["lists_ok"] += a["lists_ok"]
                 who[ip]["too_many"] += a["too_many"]
+                if a.get("lists_first") and (not who[ip]["lists_first"] or a["lists_first"] < who[ip]["lists_first"]):
+                    who[ip]["lists_first"], who[ip]["lists_via"] = a["lists_first"], a.get("lists_via", "")
                 for u, n in a["ok_users"].items():
                     who[ip]["signed_in"].append({"server": s["host"], "n": n, "accounts": [u + " (Data API)"],
                                                  "first": "", "last": ""})
@@ -677,6 +768,7 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                "first": local(r["first"]), "last": local(r["last"]), "peak10": r["peak10"],
                "busiest_hour": [local_hour(busiest_hour[0]), busiest_hour[1]],
                "file_lists": r["lists"], "file_lists_answered": r["lists_ok"], "too_many": r["too_many"],
+               "file_list_first": local(r["lists_first"]), "file_list_via": r["lists_via"],
                "signed_in": r["signed_in"][:6], "why": reasons,
                "many_files": len(r["files"]) if f"{len(r['files'])} files" in reasons else 0}
         row["attack_tries"], row["attack_names"] = r["attack_n"], r["attack_names"]
@@ -803,7 +895,10 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                 risk, why = "Low", "many attempts, spread out: most likely a device or integration with an old saved password"
             else:
                 risk, why = "Low", "failed from the address it then signed in from: most likely a mistyped password"
+            g_pcs = [c.lower() for c in g.get("computers", [])]
+            staff = ip in verified_addresses or bool(g_pcs) and all(c in verified_computers for c in g_pcs)
             runs.append({"server": s["host"], "account": hide_typed_password(run["account"]), "attempts": run["attempts"],
+                         "verified": staff, "attackers_failed": bool(attackers_failing),
                          "failures": run["failures"], "addresses": [[a, k, label.get(a, "")] for a, k in
                                                                     sorted(run["addresses"].items(), key=lambda x: -x[1])[:6]],
                          "first": local(run["first"]), "signed_in": local(run["signed_in"]), "from": ip,
@@ -811,6 +906,41 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                          "from_label": label.get(ip, ""), "new_address": new, "risk": risk, "why": why})
     order = {"High": 0, "Medium": 1, "Low": 2}
     runs.sort(key=lambda x: (order[x["risk"]], -x["attempts"]))
+    # Verified staff signing in after failures: one line, not dozens. When attackers failed on the same account first,
+    # the password staff use is the one being guessed, which is a reason to rename the account, not to doubt the staff
+    staff_runs = [x for x in runs if x["verified"]]
+    runs = [x for x in runs if not x["verified"]]
+    staff = {"runs": len(staff_runs), "attacked_accounts": sorted({f"{x['account']} on {x['server']}" for x in staff_runs
+                                                                     if x["attackers_failed"]})}
+
+    # What the logs can speak for. A server's Access log records FileMaker Pro, Go and WebDirect sign-ins; when it starts
+    # after the attacks there began, a sign-in in between can't be ruled out, so the review mustn't say there was none
+    gaps = []
+    for s in servers:
+        firsts = [f["first"] for ip, f in s["fails"].items() if ip in attack_ips]
+        if not firsts:
+            continue
+        began = min(firsts)
+        # Data API and OData sessions open the files too, so the Access log is the one that must cover the attacks;
+        # fmdapi.log only adds detail (what was read, the file list), and its dates are shown in the logs read
+        if not s.get("access_from") or s["access_from"] > began:
+            gaps.append({"server": s["host"], "attacks_from": local(began), "log": "Access",
+                         "log_from": local(s.get("access_from", "")),
+                         "why": "no Access log" if not s.get("access_from") else "its Access log starts after the attacks there began"})
+    inventory = [{"server": s["host"], "logs": {n: [local(a), local(b)] for n, (a, b) in s.get("logs", {}).items()}}
+                 for s in servers]
+    # Who signs in to the Admin Console: each knows the admin password, so each is confirmed, never assumed. Listed
+    # rather than judged, and above all never put on the block list as a probe: blocking an administrator locks them out
+    admin_console = []
+    for s in servers:
+        for ip, n in s.get("admin_ok", {}).items():
+            if not public(ip) or ip in verified_addresses:
+                continue
+            f = s["fails"].get(ip, {})
+            admin_console.append({"server": s["host"], "address": ip, "sign_ins": n, "failures": f.get("n", 0),
+                                  "failed_names": [hide_typed_password(a) for a, _ in
+                                                   collections.Counter(f.get("accts", {})).most_common(3)]})
+    admin_console.sort(key=lambda x: (-x["failures"], -x["sign_ins"]))
     total = sum(r["n"] for r, _, _ in judged.values())
     attack_times = [(judged[ip][0]["first"], judged[ip][0]["last"], ip) for ip in attack_ips if ip in judged]
     gots = sorted((downloaded(s["folder"]), s["host"]) for s in servers)
@@ -827,6 +957,7 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                         "servers_listing_files": sum(1 for t in table if t["file_list_to_outsiders"]),
                         "guest": len(guest), "left_out": dict(left_out),
                         "failed_then_signed_in": {k: sum(1 for r in runs if r["risk"] == k) for k in ("High", "Medium", "Low")},
+                        "staff_signed_in_after_failures": staff, "coverage_gaps": gaps,
                         "attacks_from": local(min(a for a, _, _ in attack_times)) if attack_times else "",
                         "attacks_from_address": min(attack_times)[2] if attack_times else "",
                         "attacks_to": local(max(b for _, b, _ in attack_times)) if attack_times else "",
@@ -835,6 +966,7 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
                         "downloaded_oldest_server": gots[0][1] if gots else ""},
             "hosts": [s["host"] for s in servers],
             "failed_then_signed_in": [r for r in runs if r["risk"] != "Low"] + [r for r in runs if r["risk"] == "Low"][:40],
+            "logs_read": inventory, "server_addresses": sorted(own_ips), "admin_console": admin_console,
             "signed_in": signed_in, "attackers": attackers, "campaigns": campaigns, "probes": probes[:60],
             "probes_more": max(0, len(probes) - 60), "guest": guest, "servers": table, "block": block}
 
@@ -844,12 +976,37 @@ LOG_NAMES = ("Event.log", "Event-old.log", "Access.log", "Access-old.log", "fmda
 SHOWN = 10      # rows of each list in the printed summary; everything is in the --out file
 
 
+def log_name(base):
+    """The log a file is, by name: 'Event (1).log' -> 'Event.log', as a browser names a second download. '' when it
+    isn't one the sweep reads."""
+    if base in LOG_NAMES:
+        return base
+    m = COPY_SUFFIX.match(base)
+    return m.group("stem") + m.group("ext") if m and m.group("stem") + m.group("ext") in LOG_NAMES else ""
+
+
 def stage(logs, work):
     """The skill's --logs folder as the sweep reads it: one folder per server under work, a .zip extracted there
-    (log files only, by name, so nothing in the zip can write outside it). The source is never changed."""
+    (log files only, by name, so nothing in the zip can write outside it). The source is never changed. Returns notes
+    on what was renamed or left out, so a skipped log is never silent."""
     logs = os.path.expanduser(logs)
+    notes = []
     if not os.path.isdir(logs):
         sys.exit(f"--logs must be a folder holding one folder or .zip per server: {logs} isn't a folder")
+
+    def take(server, base, dest, copy):
+        name = log_name(base)
+        if not name:
+            if base.lower().endswith((".log", ".log.gz", ".gz")):
+                notes.append(f"{server}: {base} not read (the sweep reads Event, Access, fmdapi and fmodata logs)")
+            return
+        if os.path.exists(os.path.join(dest, name)):
+            notes.append(f"{server}: {base} not read: {name} is already there (two copies of one log?)")
+            return
+        copy(os.path.join(dest, name))
+        if name != base:
+            notes.append(f"{server}: {base} read as {name}")
+
     for name in sorted(os.listdir(logs)):
         src = os.path.join(logs, name)
         if name.startswith("."):
@@ -859,20 +1016,22 @@ def stage(logs, work):
             dest = os.path.join(work, name)
             os.makedirs(dest, exist_ok=True)
             for root, _, files in os.walk(src):
-                for base in files:
-                    if base in LOG_NAMES and not os.path.exists(os.path.join(dest, base)):
-                        shutil.copyfile(os.path.join(root, base), os.path.join(dest, base))
+                # Exact names first, so a browser's "Event (1).log" never displaces the real Event.log
+                for base in sorted(files, key=lambda b: b not in LOG_NAMES):
+                    take(name, base, dest, lambda to, f=os.path.join(root, base): shutil.copyfile(f, to))
         elif name.lower().endswith(".zip"):
             dest = os.path.join(work, name[:-4])
             os.makedirs(dest, exist_ok=True)
             with zipfile.ZipFile(src) as z:
-                for m in z.infolist():
-                    base = os.path.basename(m.filename)
-                    if base in LOG_NAMES and not m.is_dir():
-                        with z.open(m) as fsrc, open(os.path.join(dest, base), "wb") as fdst:
+                members = [m for m in z.infolist() if not m.is_dir()]
+                for m in sorted(members, key=lambda m: os.path.basename(m.filename) not in LOG_NAMES):
+                    def copy(to, m=m):
+                        with z.open(m) as fsrc, open(to, "wb") as fdst:
                             fdst.write(fsrc.read())
+                    take(name[:-4], os.path.basename(m.filename), dest, copy)
     if not os.listdir(work):
         sys.exit(f"No server folders or .zip files in {logs}: put each server's logs in a folder or .zip named for it")
+    return notes
 
 
 def when(t):
@@ -900,6 +1059,20 @@ def what_to_do(r):
         who = ", ".join(x["address"] for x in r["signed_in"])
         t.append(f"**Confirm today who {who} {'is' if len(r['signed_in']) == 1 else 'are'}.** Each tried the names attack tools "
                  "use and also signed in. If nobody can say, follow the incident steps in references/incident-response.md.")
+    gaps = s.get("coverage_gaps") or []
+    if gaps and not r["signed_in"]:
+        t.append(f"**Download the older logs for {', '.join(dict.fromkeys(g['server'] for g in gaps))}** (Access-old.log, "
+                 "or the whole Logs folder). The Access log there starts after the attacks began, so a sign-in by an attacker "
+                 "can't be ruled out yet.")
+    guessed = (s.get("staff_signed_in_after_failures") or {}).get("attacked_accounts") or []
+    if guessed:
+        t.append(f"**Rename {', '.join(guessed[:4])}{' and others' if len(guessed) > 4 else ''}.** Your verified staff sign in "
+                 "to it, and attacking addresses were failing on the same name: the password they use is the one being guessed.")
+    failing_admins = [x for x in r.get("admin_console", []) if x["failures"]]
+    if failing_admins:
+        t.append(f"**Confirm who signs in to the Admin Console from {', '.join(dict.fromkeys(x['address'] for x in failing_admins[:4]))}.** "
+                 "Each knows the admin password and also failed to sign in: most likely an administrator or a tool with an "
+                 "old saved password, but never block it, or ignore it, until someone says who it is.")
     listing = [x["server"] for x in r["servers"] if x.get("file_list_to_outsiders")]
     if listing:
         t.append(f"**Turn on Filter Databases** on {', '.join(listing)}. {'It gave' if len(listing) == 1 else 'They gave'} the list "
@@ -954,6 +1127,12 @@ def header(r):
     if s["signed_in"]:
         lines.append(f"**!! {plural(s['signed_in'], 'attacking address', 'attacking addresses')} also signed in.** See below, "
                      f"and confirm today who {'it is' if s['signed_in'] == 1 else 'they are'}.")
+    elif s.get("coverage_gaps"):
+        gap = [g for g in s["coverage_gaps"] if g["log"] == "Access"] or s["coverage_gaps"]
+        where = "; ".join(f"{g['server']}: {g['why']}" + (f" ({when(g['log_from'])}, attacks from {when(g['attacks_from'])})"
+                                                          if g["log_from"] else "") for g in gap[:3])
+        lines.append(f"**? None of the attacking addresses signed in where the logs can tell.** Can't tell for {where}. "
+                     "Add the older Access log (Access-old.log) to be sure.")
     else:
         lines.append("✓ None of the attacking addresses ever signed in.")
     lines.append(f"Left out: {lo.get('verified', 0):,} failures from verified addresses and computers, "
@@ -963,14 +1142,25 @@ def header(r):
     return spaced + ["## What to do", ""] + [f"{i}. {x}" for i, x in enumerate(what_to_do(r), 1)]
 
 
-def brief(r, out):
-    """What an Agent reads: the report's top and What to do, as fms-sweep shows them, then the first SHOWN of
-    each list. The rest stays in the --out file."""
+def brief(r, out, notes=()):
+    """What an Agent reads: the report's top and What to do, as fms-sweep shows them, then the logs read and the first
+    SHOWN of each list. The rest stays in the --out file."""
     s, lines = r["summary"], []
     add = lines.append
     for x in header(r):
         add(x)
     add("\n# The lists behind it")
+    # Which logs each server gave, and their dates: a verdict holds only for the dates its logs cover
+    add("\n## Logs read")
+    for x in r.get("logs_read", []):
+        have = x["logs"]
+        dates = ", ".join(f"{n.replace('.log', '')} {a[:10]}..{b[:10]}" for n, (a, b) in have.items())
+        missing = [n for n in ("Access.log", "Event.log") if n not in have]
+        add(f"  {x['server']}: {dates or 'no logs'}" + (f"  <-- no {' or '.join(missing)}" if missing else ""))
+    for n in notes:
+        add(f"  note: {n}")
+    if r.get("server_addresses"):
+        add(f"  the servers' own addresses, counted with the servers: {', '.join(r['server_addresses'])}")
 
     def servers(x):
         return ", ".join(f"{h} ({n})" for h, n in x["servers"][:4]) + (f" +{len(x['servers']) - 4} more" if len(x["servers"]) > 4 else "")
@@ -980,7 +1170,9 @@ def brief(r, out):
         add(f"  {x['address']:40} n={x['n']:<6} {servers(x)} | {', '.join(x['why'])} | signed in: {got}")
     add(f"\n## Sustained attacks: {len(r['attackers'])}")
     for x in r["attackers"][:SHOWN]:
-        add(f"  {x['address']:40} n={x['n']:<6} {servers(x)} | {', '.join(x['why'])} | {x['first']}..{x['last']}")
+        listed = (f" | given the file list {x['file_lists_answered']} times via {x['file_list_via']}, first {x['file_list_first']}"
+                  if x.get("file_lists_answered") and x.get("file_list_first") else "")
+        add(f"  {x['address']:40} n={x['n']:<6} {servers(x)} | {', '.join(x['why'])} | {x['first']}..{x['last']}{listed}")
     add(f"\n## Rotating-address campaigns: {len(r['campaigns'])}")
     for c in r["campaigns"][:SHOWN]:
         add(f"  {c['from']}..{c['to']}: {c['addresses']} addresses, {c['tries']} tries, servers "
@@ -993,6 +1185,16 @@ def brief(r, out):
         f"medium {s['failed_then_signed_in']['Medium']}), {s['failed_then_signed_in']['Low']} low")
     for x in worth[:SHOWN]:
         add(f"  {x['risk']:6} {x['server']}: {x['account']}, {x['attempts']} attempts, signed in {x['signed_in']} from {x['from']} | {x['why']}")
+    st = s.get("staff_signed_in_after_failures") or {}
+    if st.get("runs"):
+        add(f"  Verified staff: {st['runs']} more, left out of the counts above"
+            + (f"; attackers failed first on {', '.join(st['attacked_accounts'][:6])}: rename it, the password is being guessed"
+               if st.get("attacked_accounts") else ""))
+    ac = r.get("admin_console", [])
+    add(f"\n## Admin Console sign-ins: {len(ac)}  (each knows the admin password: confirm who it is)")
+    for x in ac[:SHOWN]:
+        add(f"  {x['address']:40} {x['server']}: {x['sign_ins']} sign-ins"
+            + (f", {x['failures']} failures ({', '.join(x['failed_names'])})" if x["failures"] else ""))
     add(f"\n## Guest sign-ins: {len(r['guest'])}")
     for g in r["guest"][:SHOWN]:
         add(f"  {g['server']}: {g['address']} {'WebDirect' if g['webdirect'] else 'FileMaker'} {', '.join(g['files'][:3])}")
@@ -1008,20 +1210,31 @@ def brief(r, out):
     return "\n".join(lines)
 
 
+CLI_OPTIONS = {"--logs", "--out", "--verified-addresses", "--verified-computers", "--server-addresses"}
+CLI_FLAGS = {"--lookups"}
+
+
 def main():
     args = sys.argv[1:]
+    if not args or "-h" in args or "--help" in args:
+        # Help, never a sweep: the job form below reads fms-sweep's own logs folder and writes beside this script
+        print(__doc__)
+        return
     if "--logs" in args:
         cli(args)
         return
+    if args[0].startswith("-") or not args[0].endswith(".json"):
+        sys.exit(f"Unknown arguments: {' '.join(args)}. Sweep a folder with --logs <folder>; --help shows every option.")
     job = {}
-    if args and os.path.exists(args[0]):
+    if os.path.exists(args[0]):
         with open(args[0], encoding="utf-8") as f:
             job = json.load(f)
         os.remove(args[0])
     out = args[1] if len(args) > 1 else os.path.join(HERE, "sweep-logs-result.json")
     try:
         result = sweep(job.get("logs", LOGS_ROOT), job.get("verified_addresses", []), job.get("verified_computers", []),
-                       job.get("lookups", True), hosts=job.get("hosts") or None)
+                       job.get("lookups", True), hosts=job.get("hosts") or None,
+                       server_addresses=job.get("server_addresses", []))
         result["ok"] = True
     except Exception as e:   # the page shows why, rather than waiting for a file that never comes
         result = {"ok": False, "error": f"{type(e).__name__}: {e}"}
@@ -1035,14 +1248,20 @@ def main():
 def cli(args):
     def opt(name, default=""):
         return args[args.index(name) + 1] if name in args[:-1] else default
+    unknown = [a for i, a in enumerate(args) if a.startswith("-") and a not in CLI_OPTIONS | CLI_FLAGS
+               and not (i and args[i - 1] in CLI_OPTIONS)]
+    if unknown:
+        sys.exit(f"Unknown option{'s' * (len(unknown) > 1)}: {' '.join(unknown)}. --help shows every option.")
     out = os.path.abspath(opt("--out", "global-review.json"))
     split = lambda v: [x.strip() for x in v.split(",") if x.strip()]
     with tempfile.TemporaryDirectory(prefix="fms_sweep_") as work:
-        stage(opt("--logs"), work)
-        r = sweep(work, split(opt("--verified-addresses")), split(opt("--verified-computers")), "--lookups" in args)
+        notes = stage(opt("--logs"), work)
+        r = sweep(work, split(opt("--verified-addresses")), split(opt("--verified-computers")), "--lookups" in args,
+                  server_addresses=split(opt("--server-addresses")))
+    r["staged"] = notes
     with open(out, "w", encoding="utf-8") as f:
         json.dump(r, f, ensure_ascii=False, indent=1)
-    print(brief(r, out))
+    print(brief(r, out, notes))
 
 
 if __name__ == "__main__":

@@ -213,6 +213,34 @@ check("scan: findings.json has one finding per line, for grep",
       sum(1 for line in open(os.path.join(out, "findings.json")) if line.startswith('{"priority"')) == len(r["findings"]))
 check("scan: spraying that never signed in is an attempted attack", r["verdict"] == "Attempted attack")
 check("scan: the spike and the targeted file are findings", {"SPIKE", "FILE-TARGETED"} <= {f["code"] for f in r["findings"]})
+
+# Verified staff (1.8.0): confirmed addresses and computers are left out of the log review, and the scan passes them on
+signed_first = os.path.join(ROOT, "Attack-signed-in-first")
+v = run(os.path.join(HERE, "fms_logcheck.py"), signed_first, "2026-03-14 00:00", "--verified-addresses", "198.51.100.31").stdout
+check("verified address: its failures are left out and counted, so no POSSIBLE-COMPROMISE",
+      "Verified staff: 60 failed sign-ins" in v and not {"POSSIBLE-COMPROMISE", "SIGNED-IN"} & {
+          f["code"] for f in fms_findings.parse_logcheck(v, []) if f["address"] == "198.51.100.31"}
+      or print(v[-600:]))
+pc_folder = os.path.join(ROOT, "Staff-by-computer")
+os.makedirs(pc_folder)
+with open(os.path.join(pc_folder, "Access.log"), "w") as f:
+    f.write('2026-03-14 01:00:00.000 -0700\tInformation\t94\tsrv\tClient "Admin (Office iMac) [203.0.113.60]" opening database "Sales" as "Admin".\n')
+with open(os.path.join(pc_folder, "Event.log"), "w") as f:
+    f.writelines(f'2026-03-14 01:{m:02d}:00.000 -0700\tWarning\t661\tsrv\tSECURITY: Client "Admin (Office iMac) [203.0.113.60]" '
+                 f'authentication failed on database "Sales.fmp12" using "{n} [fmapp]".\n'
+                 for m, n in enumerate(["Admin", "admin", "Admin ", "jane", "Jane"] * 2))
+plain = run(os.path.join(HERE, "fms_logcheck.py"), pc_folder, "2026-03-14 00:00").stdout
+pcv = run(os.path.join(HERE, "fms_logcheck.py"), pc_folder, "2026-03-14 00:00", "--verified-computers", "office imac").stdout
+check("verified computer: matched by name, any case, and left out",
+      "203.0.113.60" in failed_row(plain, "203.0.113.60") and "Verified staff: 10 failed sign-ins" in pcv
+      and not failed_row(pcv, "203.0.113.60") or print(pcv[-600:]))
+verdicts = []
+for extra in ([], ["--verified-computers", "Office iMac", "--verified-addresses", "192.0.2.99"]):
+    vs = os.path.join(ROOT, "scan-verified-%d" % len(extra))
+    run(os.path.join(HERE, "fms_scan.py"), "srv.example", "--no-exposure", "--offline", "--logs", pc_folder, "--out", vs, *extra)
+    verdicts.append(json.load(open(os.path.join(vs, "findings.json")))["verdict"])
+check("scan: the verified options reach the log review, and the verdict follows",
+      verdicts[0] != verdicts[1] and verdicts[1] == "No sign of attack" or print(verdicts))
 check("scan: the summary lists the address to confirm", "Addresses to confirm" in done.stdout and "198.51.100.7" in done.stdout)
 draft = open(os.path.join(out, "report-draft.md")).read()
 check("scan: the draft has the report's sections, with TODOs for what only the user knows",

@@ -8,6 +8,7 @@ working folder (or put it in the reply where no files can be written), named
 ## Contents
 - Rules
 - Template
+- Several servers in one report
 - Priority labels
 - Writing the rows
 
@@ -94,6 +95,26 @@ Every gap here is also a row in "What to fix", with its priority, owner and stat
 <commands, script output references, log dates, advisory data date: the technical detail
 the table leaves out>
 ```
+
+## Several servers in one report
+
+A sweep followed by scans of the same servers is one piece of work: keep one report, named
+`FMS sweep - <YYYY-MM-DD>.md`, rather than a sweep report and a draft per server that disagree.
+Each server's `report-draft.md` and scan folder stay beside it as evidence.
+
+1. The private and limits notes, then one header table: the servers (and who hosts them), how
+   they were checked (sweep, then scans from outside), the logs' dates, the result, and the
+   count to fix.
+2. The sweep's top and What to do, as printed. When something is already fixed, strike it through
+   and say when and how it was confirmed; never delete it.
+3. **What to fix** for all the servers together, one row per finding, naming the servers it
+   applies to. A fix the user reports stays "reported fixed, not yet re-tested" until a re-run
+   shows it.
+4. What the sweep found (attacks, campaign, staff, block list), then **What the scan found** as
+   one table with a column per server: open ports, certificate, each web service, the admin
+   sign-in pages, the default page.
+5. Recovery readiness, What passed, Not checked, Next steps, and For your FileMaker
+   administrator, as in the template, with each server's log dates in the last.
 
 ## Priority labels
 
