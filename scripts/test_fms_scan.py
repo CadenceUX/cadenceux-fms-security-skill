@@ -159,7 +159,7 @@ def failed_row(text, ip):
 for door, ip in DOOR_IPS.items():
     text = attack_folder("Attack-" + door, [attack_line(n, ip, door) for n in range(248)])
     row = failed_row(text, ip)
-    want = ["n=248", "accts=6", "NEVER-SUCCEEDED", "MANY-ACCOUNTS", "GENERIC/DEFAULT", "RATE"] \
+    want = ["n=248", "accts=6", "NEVER-SUCCEEDED", "MANY-ACCOUNTS", "GENERIC/DEFAULT", "RATE", "TOOL-PACED"] \
         + (["MANY-FILES"] if door != "admin-console" else []) + (["XDBC"] if door == "fmxdbc" else [])
     check(f"attack pattern through {door}: caught with the same flags", all(x in row for x in want) or print(row))
     check(f"attack pattern through {door}: a server-wide spike", "SPIKE" in text.split("## Server-wide")[1].split("\n## ")[0])
@@ -195,6 +195,66 @@ check("one address, file after file: a High finding",
       [f["code"] for f in fms_findings.parse_logcheck(slow, []) if f["address"] == "198.51.100.32"][:1] == ["MANY-FILES"])
 check("attack pattern: the names attackers try on our servers are generic, fmadmin included",
       {"fmadmin", "administrator", "root", "test", "guest"} <= __import__("fms_logcheck").GENERIC)
+
+# One list of names (1.9.0): the three scripts read references/account-names.json, and every name the old lists held
+# still matches, with the guide's boomer added
+import fms_account_names  # noqa: E402
+OLD = {"", "admin", "administrator", "adm", "root", "sa", "sysadmin", "superuser", "manager", "owner", "master", "support",
+       "developer", "dev", "demo", "test", "testuser", "user", "guest", "[guest]", "web", "webuser", "website", "api",
+       "apiuser", "dataapi", "fmrest", "fmodata", "odbc", "jdbc", "filemaker", "fm", "fmadmin", "fmsadmin", "fmserver",
+       "fmuser", "sample"}
+easy = fms_account_names.is_easy
+check("names: every name on the old three lists still matches, and the guide's names are all there",
+      all(easy(n) for n in OLD) and all(easy(n) for n in ("admin", "website", "fmsadmin", "boomer", "fmserver")))
+check("names: case-blind, an email by its part before the @, and people's own names don't match",
+      easy("BOOMER") and easy(" Admin ") and easy("admin@example.com") and not easy("jsmith")
+      and not easy("jsmith@example.com") and not easy("administration"))
+check("names: the log check, file audit and Admin Console review use the one list",
+      __import__("fms_logcheck").GENERIC is fms_account_names.EASY
+      and all("fms_account_names import" in open(os.path.join(HERE, n)).read()
+              for n in ("fms_logcheck.py", "fms_file_audit.py", "fms_admin_review.py")))
+check("names: every entry says where it came from, and the source is described",
+      all(e.get("source") in json.load(open(fms_account_names.PATH))["sources"]
+          for e in json.load(open(fms_account_names.PATH))["names"]))
+
+# TOOL-PACED (1.9.0): the guide's pace, each name twice about half a second apart. People don't retry that fast
+# attack_line puts try n at start + 0.6n: this start keeps each pair 0.6 seconds apart and 40 seconds between names
+paced_text = attack_folder("Attack-paced-slowly", [attack_line(n, "198.51.100.41", "fmapp", start=600 + 38.8 * (n // 2))
+                                                  for n in range(12)])
+row = failed_row(paced_text, "198.51.100.41")
+check("TOOL-PACED: 6 names, each twice 0.6 seconds apart, 40 seconds between names: flagged without RATE",
+      "TOOL-PACED" in row and "RATE" not in row and "n=12" in row or print(row))
+
+
+def fail_at(sec, ip, acct, file="Sales.fmp12"):
+    return (f'2026-03-14 04:{int(sec // 60):02d}:{sec % 60:06.3f} -0700\tWarning\t661\tsrv\tSECURITY: Client "{acct} [{ip}]" '
+            f'authentication failed on database "{file}" using "{acct} [fmapp]".\n')
+
+
+two = attack_folder("Paced-two-names", [fail_at(s, "198.51.100.45", a) for s, a in
+                                        ((0, "q8r3tz"), (0.6, "q8r3tz"), (40, "x7k2pp"), (40.6, "x7k2pp"))])
+check("TOOL-PACED: two random names at the tool's pace are one High TOOL-PACED finding",
+      [f["code"] for f in fms_findings.parse_logcheck(two, []) if f["address"] == "198.51.100.45"] == ["TOOL-PACED"]
+      or print(failed_row(two, "198.51.100.45")))
+person = attack_folder("Paced-person", [fail_at(0, "198.51.100.42", "jsmith"), fail_at(0.5, "198.51.100.42", "jsmith"),
+                                        fail_at(1.0, "198.51.100.42", "jsmith"), fail_at(30, "198.51.100.42", "jsmith2")])
+check("TOOL-PACED: one name retried fast (a saved password) isn't flagged",
+      "TOOL-PACED" not in failed_row(person, "198.51.100.42") or print(failed_row(person, "198.51.100.42")))
+slowpair = attack_folder("Paced-slow", [fail_at(s, "198.51.100.43", a) for s, a in
+                                        ((0, "admin"), (5, "admin"), (20, "boomer"), (26, "boomer"))])
+check("TOOL-PACED: two names each retried after 5 seconds aren't flagged",
+      "TOOL-PACED" not in failed_row(slowpair, "198.51.100.43") or print(failed_row(slowpair, "198.51.100.43")))
+files = attack_folder("Paced-files", [fail_at(s, "198.51.100.44", "jsmith", f"File{s}.fmp12") for s in range(6)]
+                      + [fail_at(s + 0.3, "198.51.100.44", "jsmith", f"File{s}.fmp12") for s in range(6)])
+office = attack_folder("Paced-office", [fail_at(s, "198.51.100.46", a) for s, a in
+                                       ((0, "jane"), (0.4, "jane"), (60, "mark"), (60.5, "mark"))], [
+    f'2026-03-14 05:00:00.000 -0700\tInformation\t94\tsrv\tClient "{a} (PC) [198.51.100.46]" opening database "Sales" as "{a}".\n'
+    for a in ("jane", "mark")])
+check("TOOL-PACED: an office whose staff's clients retry their own accounts fast, then sign in, isn't flagged",
+      "TOOL-PACED" not in failed_row(office, "198.51.100.46") and "SIGNED-IN" in failed_row(office, "198.51.100.46")
+      or print(failed_row(office, "198.51.100.46")))
+check("TOOL-PACED: one person's name failing fast across a multi-file solution isn't flagged",
+      "TOOL-PACED" not in failed_row(files, "198.51.100.44") or print(failed_row(files, "198.51.100.44")))
 
 # The whole scan, offline, logs only
 out = os.path.join(ROOT, "scan")
@@ -281,6 +341,8 @@ _, fa = fms_file_audit.audit(SAXML)
 codes = {c: t for _, c, t in fa}
 check("file audit: [Full Access] with fmwebdirect is flagged, fmreauthenticate10 isn't", "fmwebdirect" in codes.get("F6", "")
       and "fmreauthenticate10 (" not in codes.get("F6", "").split("should")[0])
+check("file audit: an enabled account on the name list is F3 (dev), a person's own isn't (clerk)",
+      "dev" in codes.get("F3", "") and "clerk" not in codes.get("F3", ""))
 check("file audit: a set without fmreauthenticate, export rights, no fmplugin and minimum 12.0 are each reported",
       "Clerk" in codes.get("F13", "") and "Clerk" in codes.get("F14", "") and "F15" in codes and "12.0" in codes.get("F16", ""))
 

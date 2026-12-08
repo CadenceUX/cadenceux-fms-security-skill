@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.9.0] — 2026-12-08
+
+Reports of automated attacks on easy account names, some through Tor. No list of the names is
+published, so the skill checks the attack's method: its names, from one list, and its pace.
+
+### Added
+
+- **`TOOL-PACED`:** two or more account names, each failing again on the same file within a
+  second, from one address. Claris's lockdown guide shows the attack trying each name twice about
+  half a second apart. People don't retry that fast, and a saved password retrying stays on one
+  name, so it fires even when the names are random. A name the address also signed in with
+  doesn't count: on a real office network, two staff's clients retried their own accounts that
+  fast. A High finding with its own wording.
+- **`references/account-names.json`:** one list of the names attack tools try first, each with
+  where it came from, read through `scripts/fms_account_names.py`.
+
+### Changed
+
+- **The log check, the file audit (F3) and the Admin Console review use that one list.** Each had
+  its own (about 36, 14 and 9 names) and they disagreed. The file audit and the Admin Console
+  review now check every name the log check did, so F3 can name more accounts than before.
+  `boomer`, from Claris's example, is new. An email address matches by the part before the @.
+
 ## [1.8.0] — 2026-12-04
 
 What a sweep and scan of several servers, with logs downloaded in a browser and no SSH, showed

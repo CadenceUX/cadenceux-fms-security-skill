@@ -60,7 +60,7 @@ on every account whose password nobody can vouch for, starting with Admin, gener
 |---|---|---|---|
 | F1 | Guest account | Off | Guest opens the file with no password. The automated attacks try it first |
 | F2 | Auto-login (File Options > Open > "Log in using") | Off | Anyone who reaches the file is signed in with a stored account, and nothing shows in failed sign-ins |
-| F3 | Default and generic accounts (Admin, admin, web, user, api, test, guest, the file's own name) | None, or renamed with a strong unique password | These are the names password spraying tries |
+| F3 | Default and generic accounts (Admin, admin, web, user, api, test, guest, the file's own name; the script checks the names in `references/account-names.json`) | None, or renamed with a strong unique password | These are the names password spraying tries |
 | F4 | Blank or weak passwords | None | Every new file starts with an Admin account ([Full Access], no password) and auto-login as that account. Files that were never secured still have both |
 | F5 | [Full Access] accounts | Few, named, never used by integrations | A sprayed [Full Access] account owns the file |
 | F6 | Extended privileges on [Full Access] | Only `fmapp` and `fmreauthenticate10` (Claris, "Lock Down Your FileMaker Server", 4.1) | Stops the full-access account being used over the internet APIs, WebDirect, ODBC or URLs. `fmrest`, `fmodata` or `fmxml` on it is High; anything else, Medium |

@@ -108,12 +108,21 @@
   "todo": "Block the address. Close or allow-list the doors nobody uses, and turn off the services behind them."
  },
  {
+  "code": "TOOL-PACED",
+  "priority": "High",
+  "order": 2,
+  "weighs": "Attempted",
+  "title": "Sign-ins tried at an attack tool's pace",
+  "why": "Two or more account names each failed twice within a second. Claris's example attack tries each name twice about half a second apart, file after file. People don't retry that fast, and a saved password retrying stays on one name.",
+  "todo": "Block the address, check the names it tried against your files' accounts, and allow-list ports 443 and 2399 or use a VPN."
+ },
+ {
   "code": "GENERIC/DEFAULT",
   "priority": "High",
   "order": 2,
   "weighs": "Attempted",
   "title": "Sign-ins tried on a generic account name",
-  "why": "Blank, Admin, Guest, web, user, api, test and filemaker are what attack tools try first. From staff it's often a harmless saved blank attempt.",
+  "why": "Blank, Admin, Guest, web, user, api, test, filemaker and the other names in the skill's account-name list are what attack tools try first. From staff it's often a harmless saved blank attempt.",
   "todo": "Confirm who this address is, and remove or rename generic accounts."
  },
  {

@@ -26,8 +26,8 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
-GENERIC = {"admin", "administrator", "web", "webuser", "user", "api", "apiuser", "test", "guest",
-           "filemaker", "demo", "dev", "developer", "sample"}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fms_account_names import is_easy  # noqa: E402
 API_PRIVS = {"fmrest": "Data API", "fmodata": "OData", "fmxml": "XML", "fmphp": "PHP"}
 WATCH_PRIVS = ["fmrest", "fmodata", "fmxml", "fmphp", "fmxdbc", "fmwebdirect", "fmurlscript"]
 FULL = "[Full Access]"
@@ -127,7 +127,9 @@ def audit(path):
         else:
             f.append(("CRITICAL" if match["privset"] == FULL or acct.lower() == "[guest]" else "HIGH", "F2",
                       f'auto-login is ON as "{acct}" ({match["privset"]}): anyone who reaches the file is signed in'))
-    gen = sorted(a["name"] for a in accounts if a["enabled"] and a["name"].lower() in GENERIC)
+    # The names attack tools try first (references/account-names.json, 1.9.0). [Guest] has its own check, F1
+    gen = sorted(a["name"] for a in accounts if a["enabled"] and a["name"].strip() and a["name"].strip().lower() != "[guest]"
+                 and is_easy(a["name"]))
     if gen:
         f.append(("HIGH", "F3", f"generic account names enabled: {', '.join(gen)}"))
     full = sorted(a["name"] for a in accounts if a["enabled"] and a["privset"] == FULL)

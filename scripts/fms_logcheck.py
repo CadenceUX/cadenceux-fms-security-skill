@@ -41,16 +41,21 @@ import sys
 import tempfile
 import zipfile
 
-# Account names attackers try first, on any server. From the attacks in Claris's lockdown guide and the names that
-# failed on many of our own servers from addresses that never signed in: admin on 49 of 53, fmadmin on 32.
-GENERIC = {"", "admin", "administrator", "adm", "root", "sa", "sysadmin", "superuser", "manager", "owner", "master",
-           "support", "developer", "dev", "demo", "test", "testuser", "user", "guest", "[guest]", "web", "webuser",
-           "website", "api", "apiuser", "dataapi", "fmrest", "fmodata", "odbc", "jdbc", "filemaker", "fm", "fmadmin",
-           "fmsadmin", "fmserver", "fmuser"}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fms_account_names import EASY, is_easy  # noqa: E402
+
+# Account names attackers try first, on any server: references/account-names.json, shared with the file audit and the
+# Admin Console review (1.9.0). GENERIC keeps its name for fms-sweep's Sweep, which imports it.
+GENERIC = EASY
 # The doors a failed sign-in can come through: the bracket in Event.log, and the Admin Console's own line
 DOORS = {"fmapp": "FileMaker Pro/Go", "fmwebdirect": "WebDirect", "fmrest": "Data API", "fmodata": "OData",
          "fmxdbc": "ODBC/JDBC", "fmxml": "XML", "fmphp": "PHP", "admin-console": "Admin Console"}
 MANY_DOORS = 3        # connection types one address fails through; staff use one or two (Pro and WebDirect)
+# TOOL-PACED (1.9.0): Claris's example attack tries each name twice about half a second apart. People don't retry that
+# fast, and a saved password retrying stays on one name, so it takes 2+ names, each failing again within a second. A
+# name the address also signed in with doesn't count: on a real office network two staff's clients retried that fast
+PACE_SECONDS = 1.0
+PACED_NAMES = 2
 IP = r"(\d+\.\d+\.\d+\.\d+|[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7})"
 LOCAL = {"127.0.0.1", "::1"}
 DOWNLOAD_MB = 20      # per client per 10 minutes; busy production servers peaked near 6 MB
@@ -73,7 +78,8 @@ BRIEF_BUSIEST = 10    # --brief: the busiest connections shown; NEW ones are alw
 BRIEF_FAILS = 25      # --brief: failed sign-in addresses shown, the most serious flags first
 # The flags that make a failed sign-in address worth reading in --brief, most serious first. NEVER-SUCCEEDED and
 # BEFORE-ACCESS-LOG are on almost every address that fails, so on their own they're only counted.
-BRIEF_FLAGS = ["POSSIBLE-COMPROMISE", "SIGNED-IN", "XDBC", "RATE", "MANY-ACCOUNTS", "MANY-FILES", "MANY-DOORS", "GENERIC/DEFAULT",
+BRIEF_FLAGS = ["POSSIBLE-COMPROMISE", "SIGNED-IN", "XDBC", "RATE", "MANY-ACCOUNTS", "MANY-FILES", "MANY-DOORS", "TOOL-PACED",
+               "GENERIC/DEFAULT",
                "SERVER-ITSELF"]
 
 FULL, OPTS = [], {"brief": False, "verified_addresses": set(), "verified_computers": set()}
@@ -129,6 +135,17 @@ def fms_advisories_vt(v):
 def ip_of(text):
     m = re.search(r"[\[(]" + IP + r"[\])]", text)
     return m.group(1) if m else None
+
+
+def seconds(line):
+    """A log line's time as seconds, to the millisecond when the line has them; None if it doesn't start with a time.
+    Only differences matter, so the offset is ignored (both lines of a pair are in the same log)."""
+    try:
+        day = datetime.date(int(line[:4]), int(line[5:7]), int(line[8:10])).toordinal()
+        t = day * 86400 + int(line[11:13]) * 3600 + int(line[14:16]) * 60 + int(line[17:19])
+    except ValueError:
+        return None
+    return t + (int(line[20:23]) / 1000 if line[19:20] == "." and line[20:23].isdigit() else 0)
 
 
 def hide_typed_password(name):
@@ -293,7 +310,7 @@ def api_requests(logs, since, is_new, seen_before):
             flags.append("PAGING")
         if r["files"] and not users:
             flags.append("FILE-LIST")
-        if users & (GENERIC - {"", "guest", "[guest]"}):
+        if any(is_easy(u) for u in users if u not in ("", "guest", "[guest]")):
             flags.append("GENERIC/DEFAULT")
         if is_new(ip):
             flags.append("NEW")
@@ -425,7 +442,7 @@ def report(args, save):
         print(f"   and {hidden} more addresses, none NEW (all in the full output)")
 
     fails = collections.defaultdict(lambda: dict(n=0, xdbc=0, acct=set(), files=set(), chan=set(), first=None, last="",
-                                                 windows=collections.Counter()))
+                                                 windows=collections.Counter(), seen={}, paced=set()))
     admin, admin_fail, other = collections.Counter(), collections.Counter(), collections.Counter()
     hourly = collections.defaultdict(lambda: dict(n=0, ips=collections.Counter(), acct=set()))   # all addresses but the server
     by_file = collections.defaultdict(lambda: dict(n=0, ips=set(), acct=set()))
@@ -474,6 +491,12 @@ def report(args, save):
                     r["files"].add(where)
                 r["acct"].add(acct)
                 r["chan"].add(door)
+                # The same name failing again on the same file within a second: an attack tool's pace (TOOL-PACED)
+                at, key = seconds(l), (acct.lower(), where)
+                if acct and at is not None:
+                    if key in r["seen"] and 0 <= at - r["seen"][key] <= PACE_SECONDS:
+                        r["paced"].add(acct.lower())
+                    r["seen"][key] = at
                 # fmxdbc is ODBC/JDBC on 2399, which a web rate limiter or WAF never sees
                 if door == "fmxdbc":
                     r["xdbc"] += 1
@@ -490,7 +513,7 @@ def report(args, save):
     out(f"\n## Failed FileMaker sign-ins: {sum(r['n'] for r in fails.values())} from {len(fails)} addresses")
     out("   Every door is judged the same: " + ", ".join(f"{v} ({k})" for k, v in DOORS.items()))
     out(f"   Flags: POSSIBLE-COMPROMISE, SIGNED-IN, NEVER-SUCCEEDED, BEFORE-ACCESS-LOG, MANY-ACCOUNTS (3+), MANY-FILES (3+),\n"
-        f"   MANY-DOORS ({MANY_DOORS}+ connection types),\n"
+        f"   MANY-DOORS ({MANY_DOORS}+ connection types), TOOL-PACED ({PACED_NAMES}+ names each failing twice within a second),\n"
           f"   GENERIC/DEFAULT account, XDBC (ODBC/JDBC, port 2399), RATE ({FAIL_RATE}+ in 10 minutes), SERVER-ITSELF")
     xdbc_fails = {ip: r["xdbc"] for ip, r in fails.items() if r["xdbc"]}
     if xdbc_fails:
@@ -505,7 +528,7 @@ def report(args, save):
             flags.append("SERVER-ITSELF")
         if ok:
             # A success counts before or after the failures. Show the sign-in that matters most.
-            risky = [s for s in ok if re.search(r"JDBC|ODBC|fmxdbc", s[2], re.I) or s[1].lower() in GENERIC]
+            risky = [s for s in ok if re.search(r"JDBC|ODBC|fmxdbc", s[2], re.I) or is_easy(s[1])]
             when, who, how = (risky or ok)[0]
             if risky or (is_new(ip) and len(r["acct"]) >= 3):
                 flags.append("POSSIBLE-COMPROMISE")
@@ -520,7 +543,10 @@ def report(args, save):
             flags.append("MANY-FILES")
         if len(r["chan"]) >= MANY_DOORS:
             flags.append("MANY-DOORS")
-        if accts & GENERIC:
+        # A name the address also signed in with is a person's client retrying their own account, not a tool
+        if len(r["paced"] - {w.lower() for _, w, _ in ok}) >= PACED_NAMES and ip not in LOCAL:
+            flags.append("TOOL-PACED")
+        if any(is_easy(a) for a in accts):
             flags.append("GENERIC/DEFAULT")
         if r["xdbc"]:
             flags.append("XDBC")
@@ -564,7 +590,7 @@ def report(args, save):
 
     out(f"\n## ODBC/JDBC connections (Access.log): {sum(x['n'] for x in xdbc.values())} from {len(xdbc)} addresses")
     for ip, x in sorted(xdbc.items(), key=lambda i: -i[1]["n"]):
-        flag = ("  NEW" if is_new(ip) else "") + ("  GENERIC" if {a.lower() for a in x["acct"]} & GENERIC else "")
+        flag = ("  NEW" if is_new(ip) else "") + ("  GENERIC" if any(is_easy(a) for a in x["acct"]) else "")
         out(f"  {ip:40} n={x['n']:<5} {x['first']}..{x['last'][5:]} accts={sorted(x['acct'])[:8]}{flag}")
 
     # Client versions: which FileMaker Pro and Go builds connected, matched against the
@@ -597,12 +623,12 @@ def report(args, save):
 
     out("\n## Admin Console / fmsadmin sign-ins")
     for rank, ((ip, acct, how), n) in enumerate(admin.most_common()):
-        flags = ("  NEW" if is_new(ip) else "") + ("  GENERIC" if acct.lower() in GENERIC else "")
+        flags = ("  NEW" if is_new(ip) else "") + ("  GENERIC" if is_easy(acct) else "")
         out(f"  {n:4} {ip:40} {acct} ({how}){flags}", brief=rank < 15)
     if OPTS["brief"] and len(admin) > 15:
         rest = list(admin)[15:]
         print(f"   and {len(rest)} more address and account pairs (all in the full output): "
-              f"{sum(1 for ip, a, h in rest if is_new(ip))} NEW, {sum(1 for ip, a, h in rest if a.lower() in GENERIC)} GENERIC")
+              f"{sum(1 for ip, a, h in rest if is_new(ip))} NEW, {sum(1 for ip, a, h in rest if is_easy(a))} GENERIC")
     out(f"## Admin sign-in failures: {dict(admin_fail) or 'none'}")
 
     out("\n## Security, settings and file events")
@@ -641,12 +667,12 @@ def report(args, save):
             flags = []
             if r["mb"] >= DOWNLOAD_MB:
                 flags.append("HIGH-VOLUME")
-            risky = is_new(ip) or accts & GENERIC
+            risky = is_new(ip) or any(is_easy(a) for a in accts)
             if len(r["tables"]) >= WIDE_TABLES and risky:
                 flags.append("WIDE")
             if is_new(ip):
                 flags.append("NEW")
-            if accts & GENERIC:
+            if any(is_easy(a) for a in accts):
                 flags.append("GUEST/GENERIC")
             out(f"  {win} {who[:50]:50} reads={r['n']:<4} MB={r['mb']:<6.1f} tables={len(r['tables']):<3} {' '.join(flags)}")
 

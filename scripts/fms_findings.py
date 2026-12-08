@@ -20,7 +20,7 @@ import re
 
 # The flag that decides a finding's wording. SERVER-ITSELF comes first: 127.0.0.1 is a schedule, not an attacker.
 RANK = ["SERVER-ITSELF", "POSSIBLE-COMPROMISE", "SIGNED-IN", "XDBC", "RATE", "MANY-ACCOUNTS", "MANY-FILES", "MANY-DOORS",
-        "GENERIC/DEFAULT", "NEVER-SUCCEEDED", "BEFORE-ACCESS-LOG"]
+        "TOOL-PACED", "GENERIC/DEFAULT", "NEVER-SUCCEEDED", "BEFORE-ACCESS-LOG"]
 
 FAILED = re.compile(r"^  (\S+)\s+n=(\d+)\s+peak10=(\d+)\s+accts=(\d+) (\[.*?\])(?: \+\d+ more)? files=(\d+) via=(\[.*?\])(?: from=(\S+) to=(\S+))?\s*(.*)$")
 

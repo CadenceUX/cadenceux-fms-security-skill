@@ -37,7 +37,8 @@ LATEST = {26: (26, 1, 1), 22: (22, 0, 7), 21: (21, 1, 8)}
 OLDEST_SUPPORTED = 21
 RISKY_EXTPRIV = {"fmrest": "Data API", "fmodata": "OData", "fmxml": "XML", "fmxdbc": "ODBC/JDBC",
                  "fmphp": "PHP"}
-GENERIC = {"[guest]", "guest", "admin", "administrator", "web", "user", "api", "test", ""}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fms_account_names import is_easy  # noqa: E402  The names attack tools try first (1.9.0)
 # Plug-ins that can run operating-system commands, so a compromised file can reach the machine through them
 # (Claris, "Lock Down Your FileMaker Server", section 2): BaseElements (BE_ExecuteSystemCommand), MBS (Shell),
 # ScriptMaster (Groovy/Java)
@@ -268,7 +269,7 @@ def review(api):
     for c in (api.get("/clients") or {}).get("clients", []):
         for g in c.get("guestFiles", []):
             acct = (g.get("accountName") or "").lower()
-            if acct in GENERIC:
+            if is_easy(acct):
                 report("FAIL" if "guest" in acct else "REVIEW", "Connected now",
                        f"{c.get('ipaddress')} has {g.get('filename')} open as '{g.get('accountName')}'")
 
