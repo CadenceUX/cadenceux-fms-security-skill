@@ -458,7 +458,7 @@ def main():
             name = f" ({a['name']})" if a.get("name") else ""
             attacks = f", ATTACKS SINCE {a['exploited']}" if a.get("exploited") else ""
             print(f"  {(str(a['cvss']) if a.get('cvss') is not None else '-'):5} {a['id']}{name}{attacks}, "
-                  f"{'probably ' if a['seen'] == 'probable' else ''}ports {', '.join(str(p) for p in a['ports'])}: "
+                  f"{'probably ' if a['seen'] == 'probable' else ''}port{'s' if len(a['ports']) != 1 else ''} {', '.join(str(p) for p in a['ports'])}: "
                   f"{a['summary']}\n       Fixed by {a['fix']}\n       {a['source']}")
     if skipped:
         print("\n## Not looked up")
