@@ -159,7 +159,8 @@ Run with `--services-json <path>`, then pass that file to `scripts/fms_service_a
   IIS) aren't matched: they're patched without the version changing, so the version can't show
   whether they're up to date. Debian SSH packages are matched by upstream version with that caveat.
 - **Platform advisories** come from `references/platform-advisories.json`: published IIS and HTTP.sys
-  issues, listed for a server whose services answer as Microsoft IIS, since its patch level can't be seen.
+  issues, listed for a server whose services answer as Microsoft IIS, or that is Windows with port 80 or 443
+  open (probably IIS), since its patch level can't be seen.
 - **Operating system support** comes from `references/os-lifecycle.json`: a Windows release, Ubuntu
   LTS or Debian release past its end gets no security fixes at all (High). Ubuntu past standard
   support is fine only with Ubuntu Pro attached.

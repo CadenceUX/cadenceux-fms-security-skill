@@ -277,6 +277,18 @@ check("platform: one finding per advisory, flagged by its CVE", ("OS-PATCH-EXPLO
       and ("OS-PATCH", "CVE-2026-145705") in codes and len(codes) == len(pa))
 check("platform: the finding says the patch level can't be seen, and what fixes it",
       all("can't be seen from outside" in f["detail"] and "Fixed by" in f["detail"] for f in pf if f["code"].startswith("OS-PATCH")))
+# Since 1.11.0: Windows seen another way, with a web port open, counts as probably IIS
+win = {"name": "Windows", "release": "Windows Server 2022", "evidence": ["Remote Desktop's NTLM handshake names Windows Server 2022"]}
+hid = [{"port": 443, "product": "", "version": ""}, {"port": 3389, "product": "Remote Desktop", "version": ""}]
+pp = adv.platform_advisories(hid, PLAT, win, [443, 3389, 5003])
+check("platform: Windows with 443 open and IIS hidden counts as probably IIS", len(pp) == len(PLAT["advisories"])
+      and all(a["seen"] == "probable" and a["ports"] == [443] for a in pp))
+check("platform: the evidence names how Windows was seen", "NTLM handshake" in pp[0]["evidence"])
+check("platform: Windows without 80 or 443 open isn't counted", adv.platform_advisories([], PLAT, win, [3389, 5003]) == [])
+check("platform: a Linux server with 443 open isn't counted", adv.platform_advisories(hid, PLAT, {"name": "Ubuntu"}, [443]) == [])
+check("platform: IIS that names itself is named, not probable", all(a["seen"] == "named" for a in adv.platform_advisories(iis, PLAT, win, [443])))
+ppf = FF.service_findings(hid, {"platform": pp}, [])
+check("platform: a probable finding says so", all("so it's probably Microsoft IIS" in f["detail"] for f in ppf if f["code"].startswith("OS-PATCH")))
 TPL = {x["code"] for x in json.load(open(os.path.join(HERE, "..", "references", "finding-templates.json")))}
 check("platform: both codes have a template", {"OS-PATCH-EXPLOITED", "OS-PATCH"} <= TPL)
 

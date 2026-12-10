@@ -1,6 +1,6 @@
 {
  "checked": "2026-12-11",
- "notes": "Published issues in the operating system's own web server, which FileMaker Server uses on that platform (IIS on Windows). Its patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as the product in `when`, and the scan raises it as a finding to confirm on the server. Keep an entry while attacks on it are still likely; remove it once the fixing update is a few months old and long since in every supported release's cumulative updates. `exploited` is the day attacks were first reported, from Microsoft, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
+ "notes": "Published issues in the operating system's own web server, which FileMaker Server uses on that platform (IIS on Windows). Its patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as `when.product`, or (since 1.11.0) whose services name `when.os` with one of `when.ports` open, as probably that product, and the scan raises it as a finding to confirm on the server. Keep an entry while attacks on it are still likely; remove it once the fixing update is a few months old and long since in every supported release's cumulative updates. `exploited` is the day attacks were first reported, from Microsoft, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
  "advisories": [
   {
    "id": "CVE-2026-142748",
@@ -9,7 +9,14 @@
    "cvss": 9.8,
    "exploited": "2026-12-09",
    "kev": "2026-12-09",
-   "when": {"product": "Microsoft IIS"},
+   "when": {
+    "product": "Microsoft IIS",
+    "os": "Windows",
+    "ports": [
+     80,
+     443
+    ]
+   },
    "summary": "code injection in ASP.NET on .NET Framework: one request, with no sign-in, runs code on IIS wherever ASP.NET is installed, even with no ASP.NET site of its own. .NET 5 and later aren't affected",
    "fix": "the 8 December 2026 .NET Framework security update for this Windows release, which installs separately from the Windows cumulative update, then a restart",
    "action": "On the server, install the 8 December 2026 .NET Framework security update and restart. ASP.NET is installed when Server Manager shows Web Server (IIS) > Application Development > ASP.NET 4.x. Then look in the web folders for files you didn't put there and for programs the IIS worker process (w3wp.exe) started, and change the ASP.NET machine keys.",
@@ -22,7 +29,14 @@
    "cvss": 8.1,
    "exploited": "2026-12-10",
    "kev": "",
-   "when": {"product": "Microsoft IIS"},
+   "when": {
+    "product": "Microsoft IIS",
+    "os": "Windows",
+    "ports": [
+     80,
+     443
+    ]
+   },
    "summary": "IIS resolves equivalent paths wrongly, so a request with no sign-in can get past a site's access restrictions; depending on the site, that discloses information, reaches protected pages, stops the service or runs code",
    "fix": "Microsoft's out-of-band Windows update of 10 December 2026 for this Windows release (Windows Server 2022: KB5143584; Windows Server 2025: KB5143580), as well as the .NET Framework update, then a restart",
    "action": "On the server, install the 10 December 2026 out-of-band Windows update and restart.",
@@ -35,7 +49,14 @@
    "cvss": 7.5,
    "exploited": "",
    "kev": "",
-   "when": {"product": "Microsoft IIS"},
+   "when": {
+    "product": "Microsoft IIS",
+    "os": "Windows",
+    "ports": [
+     80,
+     443
+    ]
+   },
    "summary": "HTTP.sys, the driver IIS runs on, reads past a buffer on HTTP/2 and HTTP/3 requests with no sign-in and can return server memory, including web.config and the ASP.NET machine keys it may hold",
    "fix": "the December 2026 Windows cumulative update for this Windows release, then a restart",
    "action": "On the server, install the December 2026 Windows cumulative update and restart.",

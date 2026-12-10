@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.11.0] — 2026-12-11
+
+### Changed
+
+- **The IIS platform advisories reach Windows servers that hide IIS.** FileMaker Server on Windows
+  always serves its web ports through IIS, but IIS can be told not to name itself, and a proxy or
+  CDN in front replaces its `Server` header. A server the services show is Windows, from Remote
+  Desktop, file sharing or another greeting, with port 80 or 443 open, now gets the advisories too,
+  each finding saying how Windows was seen and that the web server is probably IIS. A server whose
+  web server names itself as IIS is reported as before. `when` in `platform-advisories.json` now
+  also names the operating system and the ports.
+
 ## [1.10.0] — 2026-12-11
 
 Microsoft's December 2026 updates fixed three flaws in IIS and HTTP.sys, two of them already used in

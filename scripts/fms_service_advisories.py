@@ -343,12 +343,28 @@ def os_support(system, lifecycle, today=None):
     return out
 
 
-def platform_advisories(services, data):
-    """The platform advisories for the products the services answer as, newest first. Listed, never matched: the
-    operating system's patch level isn't visible from outside."""
-    products = {s.get("product", "") for s in services}
-    hits = [dict(a, ports=sorted({s["port"] for s in services if s.get("product") == a["when"]["product"]}))
-            for a in data.get("advisories", []) if a.get("when", {}).get("product") in products]
+def platform_advisories(services, data, system=None, open_ports=None):
+    """The platform advisories that apply, exploited ones first. Listed, never matched: the operating system's patch
+    level isn't visible from outside.
+
+    An advisory applies when a service answers as its product (seen "named"), or, since 1.11.0, when the services name
+    its operating system and one of its ports is open (seen "probable"): FileMaker Server on Windows always serves its
+    web ports through IIS, but IIS can be told not to name itself, and a proxy in front replaces its header."""
+    system = system or {}
+    ports_open = set(open_ports or []) | {s.get("port") for s in services}
+    hits = []
+    for a in data.get("advisories", []):
+        when = a.get("when", {})
+        named = sorted({s["port"] for s in services if s.get("product") == when.get("product")})
+        if named:
+            hits.append(dict(a, ports=named, seen="named", evidence=f"answers as {when['product']}"))
+            continue
+        likely = sorted(p for p in ports_open if p in (when.get("ports") or []))
+        if when.get("os") and system.get("name") == when["os"] and likely:
+            why = "; ".join(system.get("evidence") or []) or f"the services name {when['os']}"
+            hits.append(dict(a, ports=likely, seen="probable",
+                             evidence=f"is open on a {when['os']} server ({why}), and FileMaker Server on {when['os']} "
+                                      f"serves its web ports through {when['product']}, though it didn't name itself"))
     return sorted(hits, key=lambda a: (not a.get("exploited"), -(a.get("cvss") or 0)))
 
 
@@ -372,7 +388,7 @@ def main():
         platform_data = {}
     services = scan.get("services", [])
     support = os_support(scan.get("os") or {}, lifecycle)
-    platform = platform_advisories(services, platform_data)
+    platform = platform_advisories(services, platform_data, scan.get("os") or {}, scan.get("open_ports") or [])
     print(f"##### FMS service advisories: {len(services)} services"
           + (" (offline: nothing looked up)" if offline else f", looked up {time.strftime('%Y-%m-%d %H:%M')}"))
     print(f"## OS support: {support['text']}" + (f" (dates checked {lifecycle['checked']})" if lifecycle.get("checked") else ""))
@@ -432,8 +448,9 @@ def main():
         for a in platform:
             name = f" ({a['name']})" if a.get("name") else ""
             attacks = f", ATTACKS SINCE {a['exploited']}" if a.get("exploited") else ""
-            print(f"  {(str(a['cvss']) if a.get('cvss') is not None else '-'):5} {a['id']}{name}{attacks}, ports "
-                  f"{', '.join(str(p) for p in a['ports'])}: {a['summary']}\n       Fixed by {a['fix']}\n       {a['source']}")
+            print(f"  {(str(a['cvss']) if a.get('cvss') is not None else '-'):5} {a['id']}{name}{attacks}, "
+                  f"{'probably ' if a['seen'] == 'probable' else ''}ports {', '.join(str(p) for p in a['ports'])}: "
+                  f"{a['summary']}\n       Fixed by {a['fix']}\n       {a['source']}")
     if skipped:
         print("\n## Not looked up")
         for k in skipped:

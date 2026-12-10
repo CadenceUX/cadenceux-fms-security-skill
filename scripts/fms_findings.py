@@ -404,8 +404,11 @@ def service_findings(services, advisories, warnings):
         out.append(finding("services", "OS-PATCH-EXPLOITED" if a.get("exploited") else "OS-PATCH",
                            f"{a['id']}{name}{score}: {a['summary']}.{attacks} Port"
                            f"{'s' if len(a.get('ports', [])) != 1 else ''} {', '.join(str(p) for p in a.get('ports', []))} "
-                           f"answer{'s' if len(a.get('ports', [])) == 1 else ''} as {a['when']['product']}, and its patch level "
-                           f"can't be seen from outside. Fixed by {a['fix']}. {a['source']}", flags=a["id"]))
+                           + (f"answer{'s' if len(a.get('ports', [])) == 1 else ''} as {a['when']['product']}"
+                              if a.get("seen", "named") == "named" else
+                              f"{a.get('evidence', '')}, so it's probably {a['when']['product']}")
+                           + f", and its patch level can't be seen from outside. Fixed by {a['fix']}. {a['source']}",
+                           flags=a["id"]))
     support = advisories.get("os_support") or {}
     name, release = support.get("name", ""), support.get("release", "")
     system = release if release.startswith(name) else f"{name} {release}".strip()   # Ubuntu 22.04, Windows Server 2012 R2

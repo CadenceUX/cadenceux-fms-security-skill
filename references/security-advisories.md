@@ -144,7 +144,10 @@ On Windows, FileMaker Server's web ports (80 and 443) run on Microsoft IIS, so a
 way into the FileMaker server even though it isn't a FileMaker CVE. IIS 10.0 answers the same on Windows
 Server 2016 to 2025, so its patch level can't be seen from outside. These are kept in
 `references/platform-advisories.json` and listed by `fms_service_advisories.py` for every server whose
-services answer as Microsoft IIS: one finding each to confirm on the server (`OS-PATCH-EXPLOITED` when
+services answer as Microsoft IIS, or (since 1.11.0) that the services show is Windows, from Remote Desktop,
+file sharing or another greeting, with port 80 or 443 open: FileMaker Server on Windows always serves its
+web ports through IIS, but IIS can hide its name and a proxy in front replaces its header, so those are
+reported as probably IIS. One finding each to confirm on the server (`OS-PATCH-EXPLOITED` when
 attacks are reported, otherwise `OS-PATCH`), flagged by its CVE. Once the fix is confirmed, record that
 as an accepted risk for that CVE with a review day.
 
