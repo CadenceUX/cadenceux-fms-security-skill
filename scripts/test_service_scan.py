@@ -307,6 +307,8 @@ nf = FF.service_findings([ng(http2=True)], {"platform": adv.platform_advisories(
 check("nginx: the finding says HTTP/2 is on and gives Ubuntu's fix",
       any(f["flags"] == "CVE-2026-123007" and f["code"] == "OS-PATCH" and "Port 443 answers as nginx with HTTP/2 on" in f["detail"]
           and "1.24.0-2ubuntu7.20" in f["detail"] for f in nf))
+both = {a["id"]: a for a in adv.platform_advisories([ng(http2=True, web="https"), ng(port=80, web="http")], PLAT, {}, [80, 443])}
+check("nginx: a plain HTTP port isn't counted", both["CVE-2026-123007"]["ports"] == [443] and both["CVE-2026-123007"]["evidence"].endswith("with HTTP/2 on"))
 check("nginx: the report line says HTTP/2", "HTTP/2 on" in svc.describe(ng(http2=True)) and "no HTTP/2" in svc.describe(ng(http2=False)))
 TPL = {x["code"] for x in json.load(open(os.path.join(HERE, "..", "references", "finding-templates.json")))}
 check("platform: both codes have a template", {"OS-PATCH-EXPLOITED", "OS-PATCH"} <= TPL)

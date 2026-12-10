@@ -353,7 +353,7 @@ def platform_advisories(services, data, system=None, open_ports=None):
 
     Since 1.12.0 a service whose version can be matched (an upstream version with a CPE) is left to the NVD lookup,
     which says whether that version is fixed; and an advisory with `needs: "http2"` leaves out a service that turned
-    HTTP/2 down (kept when it couldn't be told)."""
+    HTTP/2 down, or a plain HTTP port, where the check doesn't ask (kept when it couldn't be told)."""
     system = system or {}
     ports_open = set(open_ports or []) | {s.get("port") for s in services}
     hits = []
@@ -361,7 +361,7 @@ def platform_advisories(services, data, system=None, open_ports=None):
         when = a.get("when", {})
         named = sorted({s["port"] for s in services if s.get("product") == when.get("product")
                         and not (s.get("matchable") and s.get("cpe"))
-                        and not (when.get("needs") == "http2" and s.get("http2") is False)})
+                        and not (when.get("needs") == "http2" and (s.get("web") == "http" or s.get("http2") is False))})
         if named:
             h2 = when.get("needs") == "http2"
             told = h2 and all(s.get("http2") for s in services if s.get("port") in named and s.get("product") == when["product"])
