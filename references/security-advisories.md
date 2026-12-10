@@ -179,6 +179,23 @@ port showing an upstream nginx version NVD can match is left to the NVD lookup.
 On the server, `apt list --installed nginx` shows the package to compare with the fixed one for its Ubuntu
 release. nginx.org lists later fixes too (1.30.8 and 1.30.9); Ubuntu's later notices carry them.
 
+## macOS: Screen Sharing (since 1.13.0)
+
+A FileMaker Server on a Mac often has Screen Sharing on for remote support. The exposure check names it from its VNC
+greeting on port 5900 (Apple's own security types or RFB 003.889), and its greeting gives no macOS version, so the
+issue is listed for the server to confirm, never matched.
+
+| CVE | CVSS | Issue | Fixed by | Attacks |
+|---|---|---|---|---|
+| CVE-2026-65400 | 9.8 | An authentication flaw lets someone on the network sign in to Screen Sharing without valid credentials | macOS Tahoe 26.6.1, Sequoia 15.7.9, Sonoma 14.8.9, Golden Gate 27 | On CISA's KEV since 18 Aug 2026 |
+
+Port 5900 shouldn't be open to the internet at all (`ports.json`): reach the Mac through a VPN.
+
+Left out on purpose, checked 11 Dec 2026: OpenSSH's CVE-2026-123158 (on CISA's KEV since 9 Nov 2026) affects only
+OpenSSH built on musl libc without PAM, such as Alpine Linux, not Ubuntu, which FileMaker Server runs on, and Ubuntu's
+own records (through OSV) don't list it. The Linux kernel's entries on CISA's list need a sign-in first, so a scan
+from outside can't speak to them.
+
 ## FileMaker Cloud
 
 CVE-2026-43680 and CVE-2026-43685 (CVSS 7.2, remote code execution by an Admin Console user,
@@ -192,7 +209,7 @@ Cloud, and never match them to a FileMaker Server.
 - When NVD lists a fix only on a newer line (for example "before 26.0.3" for a 22.x server),
   say exactly that: no fix is listed for the server's line, so upgrade, or confirm in the
   Claris article whether that line is affected.
-- Platform-specific issues (Linux, Windows IIS) apply only to servers on that platform. The IIS and nginx
-  ones in `platform-advisories.json` are listed, never matched: confirm them on the server.
+- Platform-specific issues (Linux, Windows IIS, macOS) apply only to servers on that platform. The IIS, nginx
+  and Screen Sharing ones in `platform-advisories.json` are listed, never matched: confirm them on the server.
 - Always give the date of the data used. When adding a release, update `latest` in
   `advisories.json` and the tables here.

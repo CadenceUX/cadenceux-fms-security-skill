@@ -310,6 +310,22 @@ check("nginx: the finding says HTTP/2 is on and gives Ubuntu's fix",
 both = {a["id"]: a for a in adv.platform_advisories([ng(http2=True, web="https"), ng(port=80, web="http")], PLAT, {}, [80, 443])}
 check("nginx: a plain HTTP port isn't counted", both["CVE-2026-123007"]["ports"] == [443] and both["CVE-2026-123007"]["evidence"].endswith("with HTTP/2 on"))
 check("nginx: the report line says HTTP/2", "HTTP/2 on" in svc.describe(ng(http2=True)) and "no HTTP/2" in svc.describe(ng(http2=False)))
+# macOS Screen Sharing (1.13.0): CVE-2026-65400, on CISA's list, for a VNC greeting that is Apple's
+SS = {a["id"] for a in PLAT["advisories"] if a["when"].get("product") == "macOS Screen Sharing"}
+apple = svc.parse_rfb(5900, "RFB 003.889\n", [30, 2])
+other = svc.parse_rfb(5900, "RFB 003.008\n", [2])
+ssa = {a["id"]: a for a in adv.platform_advisories([apple], PLAT, {}, [5900])}
+check("screen sharing: Apple's greeting lists CVE-2026-65400, and only the Screen Sharing issues",
+      SS == {"CVE-2026-65400"} and set(ssa) == SS and ssa["CVE-2026-65400"]["ports"] == [5900])
+check("screen sharing: another VNC server isn't listed", not SS & {a["id"] for a in adv.platform_advisories([other], PLAT, {}, [5900])})
+check("screen sharing: a Mac without Screen Sharing open isn't listed",
+      not SS & {a["id"] for a in adv.platform_advisories([ng(http2=True)], PLAT, {"name": "macOS"}, [443])})
+ssf = FF.service_findings([apple], {"platform": adv.platform_advisories([apple], PLAT, {}, [5900])}, [])
+check("screen sharing: raised as exploited, on port 5900, with Apple's fix",
+      any(f["flags"] == "CVE-2026-65400" and f["code"] == "OS-PATCH-EXPLOITED" and "Port 5900 answers as macOS Screen Sharing" in f["detail"]
+          and "Sequoia 15.7.9" in f["detail"] and "Attacks using it were reported from 2026-08-18" in f["detail"] for f in ssf))
+check("platform: every advisory names its product, what it is, what fixes it and its source",
+      all(a.get("summary") and a.get("fix") and a.get("source", "").startswith("https://") and a["when"].get("product") for a in PLAT["advisories"]))
 TPL = {x["code"] for x in json.load(open(os.path.join(HERE, "..", "references", "finding-templates.json")))}
 check("platform: both codes have a template", {"OS-PATCH-EXPLOITED", "OS-PATCH"} <= TPL)
 

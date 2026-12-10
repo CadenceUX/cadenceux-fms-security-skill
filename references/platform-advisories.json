@@ -1,6 +1,6 @@
 {
  "checked": "2026-12-11",
- "notes": "Published issues in the web server FileMaker Server's web ports run on, from the operating system: IIS on Windows, and (since 1.12.0) nginx on Linux, which FileMaker Server installs as its default there. The patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025, and Ubuntu fixes nginx without changing its version. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as `when.product`, or (since 1.11.0) whose services name `when.os` with one of `when.ports` open, as probably that product, and the scan raises it as a finding to confirm on the server. A service showing an upstream version NVD can match is left to the NVD lookup. `when.needs: \"http2\"` lists it only where the port didn't turn HTTP/2 down (the scan offers HTTP/2 when it connects, as a browser does). Keep an entry while attacks on it are still likely; remove it once the fix is a few months old and in every supported release's updates. `exploited` is the day attacks were first reported, from the vendor, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
+ "notes": "Published issues in the operating system that the scan can reach from outside: the web server FileMaker Server's web ports run on (IIS on Windows, and since 1.12.0 nginx on Linux, which FileMaker Server installs as its default there), and since 1.13.0 macOS Screen Sharing, which the scan names from its greeting on port 5900. An issue is listed only when someone with no sign-in can reach it from the network: a local one, such as the Linux kernel's, needs a sign-in first. The patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025, Ubuntu fixes nginx without changing its version, and Screen Sharing's greeting gives no macOS version. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as `when.product`, or (since 1.11.0) whose services name `when.os` with one of `when.ports` open, as probably that product, and the scan raises it as a finding to confirm on the server. A service showing an upstream version NVD can match is left to the NVD lookup. `when.needs: \"http2\"` lists it only where the port didn't turn HTTP/2 down (the scan offers HTTP/2 when it connects, as a browser does). Keep an entry while attacks on it are still likely; remove it once the fix is a few months old and in every supported release's updates. `exploited` is the day attacks were first reported, from the vendor, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
  "advisories": [
   {
    "id": "CVE-2026-142748",
@@ -93,6 +93,22 @@
    "fix": "nginx 1.30.7 or 1.31.9 or later; on Ubuntu, the nginx package from USN-9159-1 (24.04: 1.24.0-2ubuntu7.20, 22.04: 1.18.0-6ubuntu14.23, 26.04: 1.28.3-2ubuntu1.13; 20.04 and older through Ubuntu Pro), then a restart of nginx",
    "action": "On the server, run apt list --installed nginx and compare it with the fixed package for its Ubuntu release. If it's older, install the operating system's updates and restart nginx.",
    "source": "https://ubuntu.com/security/notices/USN-9159-1"
+  },
+  {
+   "id": "CVE-2026-65400",
+   "name": "",
+   "published": "2026-08-06",
+   "cvss": 9.8,
+   "exploited": "2026-08-18",
+   "kev": "2026-08-18",
+   "when": {
+    "product": "macOS Screen Sharing",
+    "os": "macOS"
+   },
+   "summary": "an authentication flaw in macOS Screen Sharing lets someone on the network sign in to it without valid credentials, and see and control the Mac",
+   "fix": "macOS Tahoe 26.6.1, Sequoia 15.7.9 or Sonoma 14.8.9 or later (or macOS Golden Gate 27), from Software Update, then a restart",
+   "action": "On the server, open System Settings > General > Software Update and install the update, then restart. Turn Screen Sharing off if nobody uses it (System Settings > General > Sharing), and never leave port 5900 open to the internet: reach the Mac through a VPN instead. Then look at who signed in: System Settings > General > Sharing > Screen Sharing shows who's allowed, and the unified log keeps screensharingd's sign-ins.",
+   "source": "https://nvd.nist.gov/vuln/detail/CVE-2026-65400"
   }
  ]
 }

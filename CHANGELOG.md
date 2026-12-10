@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.13.0] — 2026-12-11
+
+### Added
+
+- **macOS Screen Sharing: CVE-2026-65400**, CVSS 9.8, on CISA's list of exploited flaws since 18 August 2026:
+  someone on the network can sign in to Screen Sharing without valid credentials. Fixed in macOS Tahoe 26.6.1,
+  Sequoia 15.7.9 and Sonoma 14.8.9. Listed for a server whose port 5900 greets as Apple's Screen Sharing, and raised
+  as `OS-PATCH-EXPLOITED` to confirm on the server, like the IIS and nginx issues.
+
+### Changed
+
+- `OS-PATCH` and `OS-PATCH-EXPLOITED` are titled for the server's operating system, not only its web server, and
+  name macOS Screen Sharing beside IIS and nginx.
+
+### Checked and left out
+
+- OpenSSH's CVE-2026-123158, on CISA's list since 9 November, affects only OpenSSH on musl libc without PAM (Alpine
+  Linux), not Ubuntu, and Ubuntu's records don't list it. The Linux kernel's entries need a sign-in first.
+
 ## [1.12.0] — 2026-12-11
 
 ### Added
