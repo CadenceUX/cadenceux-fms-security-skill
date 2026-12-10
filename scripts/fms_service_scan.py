@@ -477,6 +477,22 @@ def web_headers(host, port, tls):
         conn.close()
 
 
+def alpn(host, port):
+    """Whether an HTTPS port accepts HTTP/2: True, False, or None when it couldn't be told.
+
+    One TLS handshake that offers HTTP/2 and HTTP/1.1 (ALPN), as any browser's does, then closes with nothing sent.
+    Since 1.12.0: published issues in a web server's HTTP/2 (nginx's NGINX2Root) only reach a server that uses it."""
+    ctx = unverified_tls()
+    try:
+        ctx.set_alpn_protocols(["h2", "http/1.1"])
+        with socket.create_connection((host, port), timeout=TIMEOUT) as raw:
+            with ctx.wrap_socket(raw, server_hostname=host) as t:
+                chosen = t.selected_alpn_protocol()
+    except (OSError, ssl.SSLError, ValueError, NotImplementedError):
+        return None
+    return chosen == "h2"
+
+
 def identify(host, port, what="", lifecycle=None):
     """Read one open port and say what it is. Never raises: a failed read is reported as not identified."""
     try:
@@ -507,6 +523,10 @@ def identify(host, port, what="", lifecycle=None):
                 except (OSError, ssl.SSLError, ValueError):
                     continue
                 found = parse_web(port, server, powered, tls)
+                if found and tls:
+                    h2 = alpn(host, port)
+                    for s in found:
+                        s["http2"] = h2
                 if found:
                     return found
                 return service(port, what or "Web server", note=f"answers {'HTTPS' if tls else 'HTTP'} {status}, names no software",
@@ -552,6 +572,8 @@ def describe(s):
         bits.append("package " + s["package_version"])
     if s.get("dialect"):
         bits.append(s["dialect"])
+    if s.get("http2") is not None:
+        bits.append("HTTP/2 on" if s["http2"] else "no HTTP/2")
     if s["note"]:
         bits.append(s["note"])
     return label + (f" ({'; '.join(bits)})" if bits else "")

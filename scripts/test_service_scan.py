@@ -262,12 +262,13 @@ check("osv: a package from Ubuntu Pro is asked about in Pro's records", seen_q[0
 PLAT = json.load(open(os.path.join(HERE, "..", "references", "platform-advisories.json")))
 iis = [{"port": 443, "product": "Microsoft IIS", "version": "10.0"}, {"port": 80, "product": "Microsoft IIS", "version": "10.0"},
        {"port": 22, "product": "OpenSSH", "version": "9.5"}]
+IISA = {a["id"] for a in PLAT["advisories"] if a["when"].get("product") == "Microsoft IIS"}  # since 1.12.0 the list also holds nginx
 pa = adv.platform_advisories(iis, PLAT)
-check("platform: every IIS advisory is listed for a server that answers as IIS", {a["id"] for a in pa} == {a["id"] for a in PLAT["advisories"]})
+check("platform: every IIS advisory is listed for a server that answers as IIS", {a["id"] for a in pa} == IISA)
 check("platform: attacks under way first, then by score", [bool(a["exploited"]) for a in pa] == sorted([bool(a["exploited"]) for a in pa], reverse=True)
       and pa[0]["id"] == "CVE-2026-142748")
 check("platform: the ports it answers on", pa[0]["ports"] == [80, 443])
-check("platform: nothing for a server without IIS", adv.platform_advisories([{"port": 443, "product": "nginx", "version": "1.24"}], PLAT) == [])
+check("platform: no IIS issue for a server without IIS", not IISA & {a["id"] for a in adv.platform_advisories([{"port": 443, "product": "nginx", "version": "1.24"}], PLAT)})
 check("platform: every entry says when it applies, what fixes it and where it's from",
       all(a["when"].get("product") and a["fix"] and a["action"] and a["source"].startswith("https://") for a in PLAT["advisories"]))
 import fms_findings as FF  # noqa: E402
@@ -281,7 +282,7 @@ check("platform: the finding says the patch level can't be seen, and what fixes 
 win = {"name": "Windows", "release": "Windows Server 2022", "evidence": ["Remote Desktop's NTLM handshake names Windows Server 2022"]}
 hid = [{"port": 443, "product": "", "version": ""}, {"port": 3389, "product": "Remote Desktop", "version": ""}]
 pp = adv.platform_advisories(hid, PLAT, win, [443, 3389, 5003])
-check("platform: Windows with 443 open and IIS hidden counts as probably IIS", len(pp) == len(PLAT["advisories"])
+check("platform: Windows with 443 open and IIS hidden counts as probably IIS", {a["id"] for a in pp} == IISA
       and all(a["seen"] == "probable" and a["ports"] == [443] for a in pp))
 check("platform: the evidence names how Windows was seen", "NTLM handshake" in pp[0]["evidence"])
 check("platform: Windows without 80 or 443 open isn't counted", adv.platform_advisories([], PLAT, win, [3389, 5003]) == [])
@@ -289,6 +290,24 @@ check("platform: a Linux server with 443 open isn't counted", adv.platform_advis
 check("platform: IIS that names itself is named, not probable", all(a["seen"] == "named" for a in adv.platform_advisories(iis, PLAT, win, [443])))
 ppf = FF.service_findings(hid, {"platform": pp}, [])
 check("platform: a probable finding says so", all("so it's probably Microsoft IIS" in f["detail"] for f in ppf if f["code"].startswith("OS-PATCH")))
+# Since 1.12.0: nginx with HTTP/2 gets NGINX2Root; one that turns HTTP/2 down, or shows a version NVD can match, doesn't
+ng = lambda **k: dict({"port": 443, "product": "nginx", "version": "", "os": "", "note": ""}, **k)
+NGX = {"CVE-2026-123007", "CVE-2026-123633"}
+got = {a["id"]: a for a in adv.platform_advisories([ng(http2=True)], PLAT, {}, [443])}
+check("nginx: HTTP/2 on lists NGINX2Root", NGX <= set(got) and got["CVE-2026-123007"]["evidence"].endswith("with HTTP/2 on"))
+check("nginx: HTTP/2 turned down isn't listed", not NGX & {a["id"] for a in adv.platform_advisories([ng(http2=False)], PLAT, {}, [443])})
+unk = {a["id"]: a for a in adv.platform_advisories([ng(http2=None)], PLAT, {}, [443])}
+check("nginx: HTTP/2 not told is listed, and says so", NGX <= set(unk) and "couldn't be told" in unk["CVE-2026-123007"]["evidence"])
+check("nginx: an upstream version is left to NVD", not NGX & {a["id"] for a in adv.platform_advisories(
+    [ng(version="1.31.9", cpe="cpe:2.3:a:f5:nginx:1.31.9", matchable=True, http2=True)], PLAT, {}, [443])})
+check("nginx: an Ubuntu package version is listed", NGX <= {a["id"] for a in adv.platform_advisories(
+    [ng(version="1.24.0", cpe="cpe:2.3:a:f5:nginx:1.24.0", matchable=False, http2=True)], PLAT, {}, [443])})
+check("nginx: IIS issues don't reach nginx", not {a["id"] for a in adv.platform_advisories([ng(http2=True)], PLAT, {}, [443])} - NGX)
+nf = FF.service_findings([ng(http2=True)], {"platform": adv.platform_advisories([ng(http2=True)], PLAT, {}, [443])}, [])
+check("nginx: the finding says HTTP/2 is on and gives Ubuntu's fix",
+      any(f["flags"] == "CVE-2026-123007" and f["code"] == "OS-PATCH" and "Port 443 answers as nginx with HTTP/2 on" in f["detail"]
+          and "1.24.0-2ubuntu7.20" in f["detail"] for f in nf))
+check("nginx: the report line says HTTP/2", "HTTP/2 on" in svc.describe(ng(http2=True)) and "no HTTP/2" in svc.describe(ng(http2=False)))
 TPL = {x["code"] for x in json.load(open(os.path.join(HERE, "..", "references", "finding-templates.json")))}
 check("platform: both codes have a template", {"OS-PATCH-EXPLOITED", "OS-PATCH"} <= TPL)
 

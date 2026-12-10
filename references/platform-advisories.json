@@ -1,6 +1,6 @@
 {
  "checked": "2026-12-11",
- "notes": "Published issues in the operating system's own web server, which FileMaker Server uses on that platform (IIS on Windows). Its patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as `when.product`, or (since 1.11.0) whose services name `when.os` with one of `when.ports` open, as probably that product, and the scan raises it as a finding to confirm on the server. Keep an entry while attacks on it are still likely; remove it once the fixing update is a few months old and long since in every supported release's cumulative updates. `exploited` is the day attacks were first reported, from Microsoft, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
+ "notes": "Published issues in the web server FileMaker Server's web ports run on, from the operating system: IIS on Windows, and (since 1.12.0) nginx on Linux, which FileMaker Server installs as its default there. The patch level can't be seen from outside: IIS 10.0 is the same on Windows Server 2016 to 2025, and Ubuntu fixes nginx without changing its version. So each advisory is listed, never matched: fms_service_advisories.py lists it for every server whose services answer as `when.product`, or (since 1.11.0) whose services name `when.os` with one of `when.ports` open, as probably that product, and the scan raises it as a finding to confirm on the server. A service showing an upstream version NVD can match is left to the NVD lookup. `when.needs: \"http2\"` lists it only where the port didn't turn HTTP/2 down (the scan offers HTTP/2 when it connects, as a browser does). Keep an entry while attacks on it are still likely; remove it once the fix is a few months old and in every supported release's updates. `exploited` is the day attacks were first reported, from the vendor, CISA's Known Exploited Vulnerabilities catalog or two or more security firms; `kev` is the day CISA added it.",
  "advisories": [
   {
    "id": "CVE-2026-142748",
@@ -61,6 +61,38 @@
    "fix": "the December 2026 Windows cumulative update for this Windows release, then a restart",
    "action": "On the server, install the December 2026 Windows cumulative update and restart.",
    "source": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-145705"
+  },
+  {
+   "id": "CVE-2026-123007",
+   "name": "NGINX2Root",
+   "published": "2026-11-18",
+   "cvss": 8.1,
+   "exploited": "",
+   "kev": "",
+   "when": {
+    "product": "nginx",
+    "needs": "http2"
+   },
+   "summary": "memory corruption in nginx's HTTP/2 flow control lets someone with no sign-in run code as nginx's worker process, and a public exploit exists",
+   "fix": "nginx 1.30.7 or 1.31.9 or later; on Ubuntu, the nginx package from USN-9159-1 (24.04: 1.24.0-2ubuntu7.20, 22.04: 1.18.0-6ubuntu14.23, 26.04: 1.28.3-2ubuntu1.13; 20.04 and older through Ubuntu Pro), then a restart of nginx",
+   "action": "On the server, run apt list --installed nginx and compare it with the fixed package for its Ubuntu release. If it's older, install the operating system's updates and restart nginx.",
+   "source": "https://nginx.org/en/security_advisories.html"
+  },
+  {
+   "id": "CVE-2026-123633",
+   "name": "",
+   "published": "2026-11-18",
+   "cvss": 8.1,
+   "exploited": "",
+   "kev": "",
+   "when": {
+    "product": "nginx",
+    "needs": "http2"
+   },
+   "summary": "a use-after-free in nginx's HTTP/2 handling, when it passes requests on to other services as FileMaker Server's nginx does, lets a crafted request with no sign-in corrupt nginx's memory",
+   "fix": "nginx 1.30.7 or 1.31.9 or later; on Ubuntu, the nginx package from USN-9159-1 (24.04: 1.24.0-2ubuntu7.20, 22.04: 1.18.0-6ubuntu14.23, 26.04: 1.28.3-2ubuntu1.13; 20.04 and older through Ubuntu Pro), then a restart of nginx",
+   "action": "On the server, run apt list --installed nginx and compare it with the fixed package for its Ubuntu release. If it's older, install the operating system's updates and restart nginx.",
+   "source": "https://ubuntu.com/security/notices/USN-9159-1"
   }
  ]
 }

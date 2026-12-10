@@ -160,7 +160,9 @@ Run with `--services-json <path>`, then pass that file to `scripts/fms_service_a
   whether they're up to date. Debian SSH packages are matched by upstream version with that caveat.
 - **Platform advisories** come from `references/platform-advisories.json`: published IIS and HTTP.sys
   issues, listed for a server whose services answer as Microsoft IIS, or that is Windows with port 80 or 443
-  open (probably IIS), since its patch level can't be seen.
+  open (probably IIS), and (since 1.12.0) nginx's HTTP/2 issues for a port that answers as nginx without a
+  version NVD can match and accepts HTTP/2, since their patch level can't be seen. Each HTTPS port's line says
+  whether it accepts HTTP/2: the check offers it in one TLS handshake, as a browser does, and sends nothing.
 - **Operating system support** comes from `references/os-lifecycle.json`: a Windows release, Ubuntu
   LTS or Debian release past its end gets no security fixes at all (High). Ubuntu past standard
   support is fine only with Ubuntu Pro attached.

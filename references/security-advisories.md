@@ -162,6 +162,23 @@ After patching an exposed server, look for files in the web folders nobody put t
 worker process (w3wp.exe) started, and change the ASP.NET machine keys. Claris hadn't published anything on
 these by 11 December 2026.
 
+## Linux: nginx's HTTP/2 issues (since 1.12.0)
+
+On Linux, FileMaker Server's web ports run on nginx unless it was switched to Apache, and Ubuntu patches
+nginx without changing its version, so FileMaker Server's nginx (which shows no version) can't be matched.
+The nginx entries in `platform-advisories.json` need HTTP/2 (`when.needs`), so the exposure check offers
+HTTP/2 when it connects to an HTTPS port, as any browser does (one TLS handshake, nothing sent), and records
+whether the port accepts it. They're listed for a port that answers as nginx and didn't turn HTTP/2 down; a
+port showing an upstream nginx version NVD can match is left to the NVD lookup.
+
+| CVE | CVSS | Issue | Fixed by | Attacks |
+|---|---|---|---|---|
+| CVE-2026-123007 (NGINX2Root) | 8.1 | Memory corruption in HTTP/2 flow control runs code as nginx's worker; a public exploit exists | nginx 1.30.7 / 1.31.9; Ubuntu USN-9159-1 (24.04: 1.24.0-2ubuntu7.20, 22.04: 1.18.0-6ubuntu14.23) | None reported by 10 Dec 2026; not in CISA's KEV |
+| CVE-2026-123633 | 8.1 | HTTP/2 use-after-free when nginx passes requests on to other services | The same | None reported |
+
+On the server, `apt list --installed nginx` shows the package to compare with the fixed one for its Ubuntu
+release. nginx.org lists later fixes too (1.30.8 and 1.30.9); Ubuntu's later notices carry them.
+
 ## FileMaker Cloud
 
 CVE-2026-43680 and CVE-2026-43685 (CVSS 7.2, remote code execution by an Admin Console user,
@@ -175,7 +192,7 @@ Cloud, and never match them to a FileMaker Server.
 - When NVD lists a fix only on a newer line (for example "before 26.0.3" for a 22.x server),
   say exactly that: no fix is listed for the server's line, so upgrade, or confirm in the
   Claris article whether that line is affected.
-- Platform-specific issues (Linux, Windows IIS) apply only to servers on that platform. The IIS ones in
-  `platform-advisories.json` are listed, never matched: confirm them on the server.
+- Platform-specific issues (Linux, Windows IIS) apply only to servers on that platform. The IIS and nginx
+  ones in `platform-advisories.json` are listed, never matched: confirm them on the server.
 - Always give the date of the data used. When adding a release, update `latest` in
   `advisories.json` and the tables here.

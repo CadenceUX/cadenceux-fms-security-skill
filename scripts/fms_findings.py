@@ -404,7 +404,8 @@ def service_findings(services, advisories, warnings):
         out.append(finding("services", "OS-PATCH-EXPLOITED" if a.get("exploited") else "OS-PATCH",
                            f"{a['id']}{name}{score}: {a['summary']}.{attacks} Port"
                            f"{'s' if len(a.get('ports', [])) != 1 else ''} {', '.join(str(p) for p in a.get('ports', []))} "
-                           + (f"answer{'s' if len(a.get('ports', [])) == 1 else ''} as {a['when']['product']}"
+                           + (f"answer{'s' if len(a.get('ports', [])) == 1 else ''} "
+                              + (a.get("evidence") or f"as {a['when']['product']}").replace("answers as", "as", 1)
                               if a.get("seen", "named") == "named" else
                               f"{a.get('evidence', '')}, so it's probably {a['when']['product']}")
                            + f", and its patch level can't be seen from outside. Fixed by {a['fix']}. {a['source']}",

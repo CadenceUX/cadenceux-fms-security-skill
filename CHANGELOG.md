@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.12.0] — 2026-12-11
+
+### Added
+
+- **nginx's HTTP/2 issues: NGINX2Root (CVE-2026-123007) and CVE-2026-123633.** Fixed by nginx on
+  18 November 2026 (1.30.7 and 1.31.9) and by Ubuntu in USN-9159-1. FileMaker Server on Linux serves its
+  web ports through nginx by default and shows no version, and Ubuntu patches nginx without changing
+  it, so they're listed as platform advisories to confirm on the server, like IIS's: `OS-PATCH`, one
+  per CVE. Both need HTTP/2, so `when.needs: "http2"` lists them only where the port accepts it.
+- **The exposure check says whether each HTTPS port accepts HTTP/2** (`fms_service_scan.alpn`): one
+  TLS handshake offering HTTP/2 and HTTP/1.1, as a browser's does, with nothing sent. The service
+  line reads "HTTP/2 on" or "no HTTP/2".
+
+### Changed
+
+- A platform advisory now leaves a service whose upstream version NVD can match to the NVD lookup,
+  which says whether that version is fixed.
+- `OS-PATCH` and `OS-PATCH-EXPLOITED` name nginx on Linux beside IIS on Windows.
+
 ## [1.11.0] — 2026-12-11
 
 ### Changed
