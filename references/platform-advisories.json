@@ -24,7 +24,7 @@
    "kev": "",
    "when": {"product": "Microsoft IIS"},
    "summary": "IIS resolves equivalent paths wrongly, so a request with no sign-in can get past a site's access restrictions; depending on the site, that discloses information, reaches protected pages, stops the service or runs code",
-   "fix": "Microsoft's out-of-band Windows update of 10 December 2026 for this Windows release (Windows Server 2022: KB5143584; Windows Server 2025: KB5143580), then a restart. It is separate from the .NET Framework update, and both are needed",
+   "fix": "Microsoft's out-of-band Windows update of 10 December 2026 for this Windows release (Windows Server 2022: KB5143584; Windows Server 2025: KB5143580), as well as the .NET Framework update, then a restart",
    "action": "On the server, install the 10 December 2026 out-of-band Windows update and restart.",
    "source": "https://msrc.microsoft.com/update-guide/vulnerability/CVE-2026-105519"
   },
