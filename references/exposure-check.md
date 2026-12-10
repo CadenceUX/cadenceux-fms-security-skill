@@ -158,6 +158,8 @@ Run with `--services-json <path>`, then pass that file to `scripts/fms_service_a
 - **Distribution builds without a revision** (`nginx/1.24.0 (Ubuntu)`, `Apache/2.4.58 (Debian)`,
   IIS) aren't matched: they're patched without the version changing, so the version can't show
   whether they're up to date. Debian SSH packages are matched by upstream version with that caveat.
+- **Platform advisories** come from `references/platform-advisories.json`: published IIS and HTTP.sys
+  issues, listed for a server whose services answer as Microsoft IIS, since its patch level can't be seen.
 - **Operating system support** comes from `references/os-lifecycle.json`: a Windows release, Ubuntu
   LTS or Debian release past its end gets no security fixes at all (High). Ubuntu past standard
   support is fine only with Ubuntu Pro attached.

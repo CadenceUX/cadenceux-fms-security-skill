@@ -138,6 +138,27 @@ High only when the client is a shared machine or a server. The log shows the bui
 machines are Windows or macOS before applying a platform-only CVE. A client running FileMaker
 Pro on a server (a machine name like a server's) carries both the client and the server risk.
 
+## Windows: IIS platform advisories
+
+On Windows, FileMaker Server's web ports (80 and 443) run on Microsoft IIS, so an IIS or HTTP.sys flaw is a
+way into the FileMaker server even though it isn't a FileMaker CVE. IIS 10.0 answers the same on Windows
+Server 2016 to 2025, so its patch level can't be seen from outside. These are kept in
+`references/platform-advisories.json` and listed by `fms_service_advisories.py` for every server whose
+services answer as Microsoft IIS: one finding each to confirm on the server (`OS-PATCH-EXPLOITED` when
+attacks are reported, otherwise `OS-PATCH`), flagged by its CVE. Once the fix is confirmed, record that
+as an accepted risk for that CVE with a review day.
+
+| CVE | CVSS | Issue | Fixed by | Attacks |
+|---|---|---|---|---|
+| CVE-2026-142748 (NemesIIS) | 9.8 | Code runs from one request with no sign-in on IIS wherever ASP.NET (.NET Framework) is installed | The 8 Dec 2026 .NET Framework update, installed separately from the cumulative update, then a restart | Since 9 Dec 2026; in CISA's KEV |
+| CVE-2026-105519 | 8.1 | IIS path handling gets past a site's access restrictions | The 10 Dec 2026 out-of-band Windows update (Server 2022 KB5143584, Server 2025 KB5143580) | Since 10 Dec 2026 |
+| CVE-2026-145705 (iis2bleed) | 7.5 | HTTP.sys returns server memory, including web.config, on HTTP/2 and HTTP/3 | The December 2026 Windows cumulative update | None reported |
+
+Whether ASP.NET is installed: Server Manager > Web Server (IIS) > Application Development > ASP.NET 4.x.
+After patching an exposed server, look for files in the web folders nobody put there and programs the IIS
+worker process (w3wp.exe) started, and change the ASP.NET machine keys. Claris hadn't published anything on
+these by 11 December 2026.
+
 ## FileMaker Cloud
 
 CVE-2026-43680 and CVE-2026-43685 (CVSS 7.2, remote code execution by an Admin Console user,
@@ -151,6 +172,7 @@ Cloud, and never match them to a FileMaker Server.
 - When NVD lists a fix only on a newer line (for example "before 26.0.3" for a 22.x server),
   say exactly that: no fix is listed for the server's line, so upgrade, or confirm in the
   Claris article whether that line is affected.
-- Platform-specific issues (Linux, Windows IIS) apply only to servers on that platform.
+- Platform-specific issues (Linux, Windows IIS) apply only to servers on that platform. The IIS ones in
+  `platform-advisories.json` are listed, never matched: confirm them on the server.
 - Always give the date of the data used. When adding a release, update `latest` in
   `advisories.json` and the tables here.

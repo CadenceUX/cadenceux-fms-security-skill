@@ -468,6 +468,24 @@
   "todo": "Confirm the server gets extended security updates (for Ubuntu, that Ubuntu Pro is attached), and plan the upgrade."
  },
  {
+  "code": "OS-PATCH-EXPLOITED",
+  "priority": "Critical",
+  "order": 1,
+  "weighs": "None",
+  "title": "Attacks are using a flaw in the server's web server: confirm the fix is installed",
+  "why": "A published issue in the operating system's own web server (IIS on Windows), which FileMaker Server's web ports run on, and attacks using it have been reported. Its patch level can't be seen from outside, so the scan can't tell whether this server has the fix.",
+  "todo": "On the server, install the update that fixes it and restart, then check for signs it was used before the fix. Once it's installed, record that as an accepted risk for this issue with a review day."
+ },
+ {
+  "code": "OS-PATCH",
+  "priority": "High",
+  "order": 2,
+  "weighs": "None",
+  "title": "A published issue affects the server's web server: confirm the fix is installed",
+  "why": "A published issue in the operating system's own web server (IIS on Windows), which FileMaker Server's web ports run on. Its patch level can't be seen from outside, so the scan can't tell whether this server has the fix.",
+  "todo": "On the server, install the update that fixes it and restart. Once it's installed, record that as an accepted risk for this issue with a review day."
+ },
+ {
   "code": "SERVICE-VERSION-SHOWN",
   "priority": "Low",
   "order": 5,

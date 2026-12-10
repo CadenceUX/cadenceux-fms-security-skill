@@ -12,7 +12,9 @@ Reads the JSON fms_exposure_check.py writes with --services-json, and for each s
     when NVD lists that version as vulnerable.
 
 It also reports whether the operating system the services name is still supported, from
-references/os-lifecycle.json.
+references/os-lifecycle.json, and lists the platform advisories in references/platform-advisories.json for the
+web server a service answers as (IIS on Windows): its patch level can't be seen from outside, so they're listed for
+the server to confirm, never matched by version.
 
 Only product names, versions and package names leave this Mac, never a hostname or an address. Without network
 access, or with --offline or FMS_SCANNER_OFFLINE set, nothing is looked up and the report says so.
@@ -36,6 +38,7 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LIFECYCLE = os.path.join(HERE, "..", "references", "os-lifecycle.json")
+PLATFORM = os.path.join(HERE, "..", "references", "platform-advisories.json")
 NVD = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 UBUNTU = "https://ubuntu.com/security/cves.json"
 OSV = "https://api.osv.dev/v1/query"
@@ -340,6 +343,15 @@ def os_support(system, lifecycle, today=None):
     return out
 
 
+def platform_advisories(services, data):
+    """The platform advisories for the products the services answer as, newest first. Listed, never matched: the
+    operating system's patch level isn't visible from outside."""
+    products = {s.get("product", "") for s in services}
+    hits = [dict(a, ports=sorted({s["port"] for s in services if s.get("product") == a["when"]["product"]}))
+            for a in data.get("advisories", []) if a.get("when", {}).get("product") in products]
+    return sorted(hits, key=lambda a: (not a.get("exploited"), -(a.get("cvss") or 0)))
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0].startswith("-"):
@@ -353,8 +365,14 @@ def main():
             lifecycle = json.load(f)
     except (OSError, ValueError):
         lifecycle = {}
+    try:
+        with open(PLATFORM, encoding="utf-8") as f:
+            platform_data = json.load(f)
+    except (OSError, ValueError):
+        platform_data = {}
     services = scan.get("services", [])
     support = os_support(scan.get("os") or {}, lifecycle)
+    platform = platform_advisories(services, platform_data)
     print(f"##### FMS service advisories: {len(services)} services"
           + (" (offline: nothing looked up)" if offline else f", looked up {time.strftime('%Y-%m-%d %H:%M')}"))
     print(f"## OS support: {support['text']}" + (f" (dates checked {lifecycle['checked']})" if lifecycle.get("checked") else ""))
@@ -408,6 +426,14 @@ def main():
             print("  no published issues for this version")
         if e["fixed"] or e["untriaged"]:
             print(f"  ({e['fixed']} fixed in this package version" + (f", {e['untriaged']} not yet assessed by Ubuntu" if e["untriaged"] else "") + ")")
+    if platform:
+        print(f"\n## Platform advisories, listed for the server to confirm (checked {platform_data.get('checked', '')}): "
+              "its patch level can't be seen from outside")
+        for a in platform:
+            name = f" ({a['name']})" if a.get("name") else ""
+            attacks = f", ATTACKS SINCE {a['exploited']}" if a.get("exploited") else ""
+            print(f"  {(str(a['cvss']) if a.get('cvss') is not None else '-'):5} {a['id']}{name}{attacks}, ports "
+                  f"{', '.join(str(p) for p in a['ports'])}: {a['summary']}\n       Fixed by {a['fix']}\n       {a['source']}")
     if skipped:
         print("\n## Not looked up")
         for k in skipped:
@@ -416,7 +442,8 @@ def main():
           "Published issues for those need the server's own updates, not this scan.")
     if json_out:
         with open(json_out, "w", encoding="utf-8") as f:
-            json.dump({"offline": offline, "os_support": support, "services": out, "not_looked_up": skipped,
+            json.dump({"offline": offline, "os_support": support, "services": out, "not_looked_up": skipped, "platform": platform,
+                       "platform_checked": platform_data.get("checked", ""),
                        "lifecycle_checked": lifecycle.get("checked", "")}, f, indent=1)
 
 

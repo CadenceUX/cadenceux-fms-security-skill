@@ -395,6 +395,17 @@ def service_findings(services, advisories, warnings):
                         "from outside.")
             out.append(finding("services", code, f"Port {e['port']}, {e['product']}: {plural(len(issues), 'published issue')} "
                                f"{SEVERITY_WORDS[code]}: {ids}.{tail}", flags=f"{e['port']} {e['product']}"))
+    # The operating system's own web server: its patch level can't be seen, so each advisory is one finding to confirm
+    # on the server, flagged by its CVE so a decision accepts that one issue and not the next
+    for a in advisories.get("platform", []):
+        name = f" ({a['name']})" if a.get("name") else ""
+        score = f", CVSS {a['cvss']}" if a.get("cvss") is not None else ""
+        attacks = f" Attacks using it were reported from {a['exploited']}." if a.get("exploited") else ""
+        out.append(finding("services", "OS-PATCH-EXPLOITED" if a.get("exploited") else "OS-PATCH",
+                           f"{a['id']}{name}{score}: {a['summary']}.{attacks} Port"
+                           f"{'s' if len(a.get('ports', [])) != 1 else ''} {', '.join(str(p) for p in a.get('ports', []))} "
+                           f"answer{'s' if len(a.get('ports', [])) == 1 else ''} as {a['when']['product']}, and its patch level "
+                           f"can't be seen from outside. Fixed by {a['fix']}. {a['source']}", flags=a["id"]))
     support = advisories.get("os_support") or {}
     name, release = support.get("name", ""), support.get("release", "")
     system = release if release.startswith(name) else f"{name} {release}".strip()   # Ubuntu 22.04, Windows Server 2012 R2

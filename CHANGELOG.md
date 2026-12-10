@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.10.0] — 2026-12-11
+
+Microsoft's December 2026 updates fixed three flaws in IIS and HTTP.sys, two of them already used in
+attacks. On Windows, FileMaker Server's web ports run on IIS, so they're a way into the server, but
+they aren't FileMaker CVEs and IIS doesn't show its patch level.
+
+### Added
+
+- **`references/platform-advisories.json`:** published issues in the operating system's own web
+  server, each with when it applies, what fixes it and whether attacks are reported. It starts with
+  CVE-2026-142748 (NemesIIS, 9.8, attacks since 9 December), CVE-2026-105519 (8.1, attacks since 10
+  December) and CVE-2026-145705 (iis2bleed, 7.5).
+- **`fms_service_advisories.py` lists them** for every server whose services answer as Microsoft IIS,
+  in its report and its JSON (`platform`), newest attacks first. Listed, never matched.
+- **`OS-PATCH-EXPLOITED` (Critical) and `OS-PATCH` (High):** one finding per advisory, flagged by its
+  CVE, saying the patch level can't be seen from outside and what fixes it. Once the fix is
+  confirmed on the server, an accepted risk for that CVE settles it, and the next advisory is a new
+  finding.
+- `references/security-advisories.md` has a Windows section with the three and how to check for ASP.NET.
+
 ## [1.9.0] — 2026-12-08
 
 Reports of automated attacks on easy account names, some through Tor. No list of the names is

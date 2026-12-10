@@ -258,5 +258,27 @@ seen_q.clear()
 adv.osv_ubuntu_issues("openssh", "jammy", "1:8.9p1-3ubuntu0.10+esm2", osv_get)
 check("osv: a package from Ubuntu Pro is asked about in Pro's records", seen_q[0]["package"]["ecosystem"] == P)
 
+# Platform advisories: listed for a server that answers as IIS, never matched by version
+PLAT = json.load(open(os.path.join(HERE, "..", "references", "platform-advisories.json")))
+iis = [{"port": 443, "product": "Microsoft IIS", "version": "10.0"}, {"port": 80, "product": "Microsoft IIS", "version": "10.0"},
+       {"port": 22, "product": "OpenSSH", "version": "9.5"}]
+pa = adv.platform_advisories(iis, PLAT)
+check("platform: every IIS advisory is listed for a server that answers as IIS", {a["id"] for a in pa} == {a["id"] for a in PLAT["advisories"]})
+check("platform: attacks under way first, then by score", [bool(a["exploited"]) for a in pa] == sorted([bool(a["exploited"]) for a in pa], reverse=True)
+      and pa[0]["id"] == "CVE-2026-142748")
+check("platform: the ports it answers on", pa[0]["ports"] == [80, 443])
+check("platform: nothing for a server without IIS", adv.platform_advisories([{"port": 443, "product": "nginx", "version": "1.24"}], PLAT) == [])
+check("platform: every entry says when it applies, what fixes it and where it's from",
+      all(a["when"].get("product") and a["fix"] and a["action"] and a["source"].startswith("https://") for a in PLAT["advisories"]))
+import fms_findings as FF  # noqa: E402
+pf = FF.service_findings(iis, {"platform": pa}, [])
+codes = [(f["code"], f["flags"]) for f in pf if f["code"].startswith("OS-PATCH")]
+check("platform: one finding per advisory, flagged by its CVE", ("OS-PATCH-EXPLOITED", "CVE-2026-142748") in codes
+      and ("OS-PATCH", "CVE-2026-145705") in codes and len(codes) == len(pa))
+check("platform: the finding says the patch level can't be seen, and what fixes it",
+      all("can't be seen from outside" in f["detail"] and "Fixed by" in f["detail"] for f in pf if f["code"].startswith("OS-PATCH")))
+TPL = {x["code"] for x in json.load(open(os.path.join(HERE, "..", "references", "finding-templates.json")))}
+check("platform: both codes have a template", {"OS-PATCH-EXPLOITED", "OS-PATCH"} <= TPL)
+
 print(f"\n{sum(results)} of {len(results)} passed")
 sys.exit(0 if all(results) else 1)
