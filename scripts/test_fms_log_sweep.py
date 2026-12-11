@@ -318,6 +318,11 @@ def admin_ok(host, ip, minute=0, hour=9, day=20):
             f'"admin [{ip}]" (Admin Console).\n')
 
 
+def admin_failed(host, ip, acct, minute=0, hour=9, day=20):
+    return (f"{stamp(host, minute, 0, hour, day)}\tWarning\t501\t{host}\tAdministrator authentication failed: "
+            f'"{acct} [{ip}]".\n')
+
+
 L2 = tempfile.mkdtemp(prefix="fms_sweep_cov_")
 one, two = os.path.join(L2, "one.example.com"), os.path.join(L2, "two.example.com")
 # An attack on day 12, but one.example.com's Access log only starts on day 28: a sign-in in between can't be ruled out
@@ -368,7 +373,7 @@ shutil.rmtree(L2)
 # the Admin Console thousands of times. Neither it nor a --server-addresses address is an attack
 L3 = tempfile.mkdtemp(prefix="fms_sweep_own_")
 own = os.path.join(L3, "one.example.com")
-write(own, "Event.log", [fail("one.example.com", "192.0.2.50", n, minute=i, hour=6) for i, n in enumerate(["Admin", "admin", "admim"] * 3)]
+write(own, "Event.log", [admin_failed("one.example.com", "192.0.2.50", n, minute=i, hour=6) for i, n in enumerate(["Admin", "admin", "admim"] * 3)]
       + [admin_ok("one.example.com", "192.0.2.50", minute=m) for m in range(5)]
       + [fail("one.example.com", "192.0.2.51", n, minute=i, hour=7) for i, n in enumerate(["Admin", "admin", "root"] * 3)]
       + [fail("one.example.com", "198.51.100.210", n, f"F{i}.fmp12", minute=i, hour=8) for i, n in enumerate(["admin", "fmsadmin"] * 4)])
