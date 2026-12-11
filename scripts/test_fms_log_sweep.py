@@ -391,6 +391,37 @@ check("own address: the attacks start with the real attacker, not the server",
 check("own address: an Admin Console sign-in that also failed is listed to confirm, not hidden",
       any(x["address"] == "192.0.2.50" and x["sign_ins"] == 5 and x["failures"] == 9 for x in ro["admin_console"])
       and "## Admin Console sign-ins: 1" in p.stdout and "**Confirm who signs in to the Admin Console from 192.0.2.50.**" in p.stdout)
+
+# 1.13.1: an office address that signs in to the Admin Console and whose staff mistype their own FileMaker passwords:
+# only its failures at the Admin Console are counted, and only the names typed there
+write(own, "Event.log", [fail("one.example.com", "203.0.113.95", n, minute=i, hour=11) for i, n in enumerate(["staffone", "stafftwo"] * 3)]
+      + [admin_failed("one.example.com", "203.0.113.95", "admin", minute=m, hour=12) for m in range(2)]
+      + [admin_ok("one.example.com", "203.0.113.95", minute=5, hour=12)])
+p = cli_run("--logs", L3, "--out", own_out)
+mixed = [x for x in json.load(open(own_out))["admin_console"] if x["address"] == "203.0.113.95"]
+check("admin console: only the failures at the Admin Console, and only the names typed there",
+      [(x["sign_ins"], x["failures"], x["failed_names"]) for x in mixed] == [(1, 2, ["admin"])] or print(mixed))
+check("admin console: the report names no staff account", "staffone" not in p.stdout.split("## Admin Console sign-ins")[1].split("##")[0]
+      and "2 failures at the Admin Console (admin)" in p.stdout)
+# A summary cached before cache 9 can't separate the routes: the count, with no names. Only sweep() on a folder
+# keeps a cache (the command line sweeps a temporary copy), so make one, then take out what cache 9 added
+fresh = [x for x in S.sweep(L3, lookups=False)["admin_console"] if x["address"] == "203.0.113.95"]
+check("admin console: sweep() on a folder counts the same", [(x["failures"], x["failed_names"]) for x in fresh] == [(2, ["admin"])])
+cache_dir = os.path.join(L3, ".sweep-cache")
+cf = [os.path.join(cache_dir, n) for n in os.listdir(cache_dir)] if os.path.isdir(cache_dir) else []
+for c in cf:
+    try:
+        d = json.load(open(c))
+    except Exception:
+        continue
+    if isinstance(d, dict) and "fails" in d:
+        for v in d["fails"].values():
+            v.pop("console", None)
+        json.dump(d, open(c, "w"))
+old_cache = S.sweep(L3, lookups=False)
+oc = [x for x in old_cache["admin_console"] if x["address"] == "203.0.113.95"]
+check("admin console: an older summary shows the count without names",
+      bool(cf) and [(x["failures"], x["failed_names"]) for x in oc] == [(2, [])] or print(cf, oc))
 fake = S.server_addresses_of(["one.example.com", "OttoLabel"], resolve=lambda h: (h, [], ["192.0.2.60"]))
 check("own address: hostnames are resolved, labels aren't", fake == {"192.0.2.60"})
 shutil.rmtree(L3)

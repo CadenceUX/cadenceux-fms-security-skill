@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.13.1] — 2026-12-11
+
+### Fixed
+
+- **The Sweep's Admin Console sign-ins count only failures at the Admin Console.** Beside each address that signed in
+  to the Admin Console, the Sweep gave every failed sign-in from that address through any route (FileMaker Pro,
+  WebDirect, the Data API, OData), with the names tried. An office address whose staff had mistyped their own
+  FileMaker passwords showed their account names, a count many times the Admin Console's own, and a What to do line
+  asking who signs in to the Admin Console from it. It now gives the failures at the Admin Console and the names typed
+  there, and What to do asks only about those.
+- The summary cache is version 9: a folder swept before reads its logs again. A summary kept from an older version
+  without its logs shows the count alone, unless every failure from the address was at the Admin Console.
+
 ## [1.13.0] — 2026-12-11
 
 ### Added

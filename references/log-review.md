@@ -266,7 +266,9 @@ Three checks keep the sweep honest about what it can't see:
   An address that signs in to the Admin Console knows the admin password: it's the server's own
   tooling, an administrator, or a compromise. It's never filed as a probe or put on the block
   list: it's listed under **Admin Console sign-ins**, and What to do asks who it is when it also
-  failed. Confirm each one; if nobody can say, change the admin password and follow
+  failed there. Only its failures at the Admin Console itself are counted beside it, with the names
+  typed there (since 1.13.1): failures through FileMaker Pro, WebDirect or the APIs are staff's own
+  passwords, not the admin one. Confirm each one; if nobody can say, change the admin password and follow
   `references/incident-response.md`.
 
 Each address's reasons say why it's listed ("admin-type names", "24 tries in 10 minutes",

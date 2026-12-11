@@ -54,7 +54,8 @@ sys.path.insert(0, HERE)
 from fms_logcheck import GENERIC, hide_typed_password  # noqa: E402
 
 LOGS_ROOT = "~/Library/Application Support/fms-sweep/logs"
-CACHE_VERSION = 8     # 8: each log's dates, Admin Console sign-ins, and when each address was first given the file list
+CACHE_VERSION = 9     # 9: the names typed at the Admin Console, apart from other routes' (1.13.1)
+                      # 8: each log's dates, Admin Console sign-ins, and when each address was first given the file list
 FOLDER = re.compile(r"^(?P<host>.+)-(?P<when>\d{4}-\d\d-\d\d-\d{6})$")
 STAMP = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)(?:\.\d+)? ([+-]\d{4})\t")
 EVENT_FAILED = re.compile(r'Client "(?P<client>.*?)(?: \((?P<pc>[^()]*)\))? \[(?P<ip>[^\]]+)\]" authentication failed on database '
@@ -176,8 +177,8 @@ def read_folder(folder, host):
             door = m.group("via").lower() if m else "admin-console"
             r = fails.setdefault(ip, {"n": 0, "hours": collections.Counter(), "win": collections.Counter(),
                                       "accts": collections.Counter(), "files": collections.Counter(),
-                                      "doors": collections.Counter(), "computers": set(), "first": t, "last": t,
-                                      "attempts": 0, "began": None})
+                                      "doors": collections.Counter(), "console": collections.Counter(),
+                                      "computers": set(), "first": t, "last": t, "attempts": 0, "began": None})
             r["n"] += 1
             # An attempt is the failures within SAME_ATTEMPT seconds of its first, as in failed_then_signed_in
             if r["began"] is None or abs((t - r["began"]).total_seconds()) > SAME_ATTEMPT:
@@ -187,6 +188,8 @@ def read_folder(folder, host):
             r["win"][t.strftime("%Y-%m-%dT%H:%M")[:-1]] += 1
             r["accts"][acct] += 1
             r["doors"][door] += 1
+            if door == "admin-console":
+                r["console"][acct] += 1     # the names typed at the Admin Console itself (1.13.1)
             r["first"], r["last"] = min(r["first"], t), max(r["last"], t)
             if acct and door != "admin-console":
                 by_account[acct.lower()].append((t, ip, acct))
@@ -265,7 +268,7 @@ def read_folder(folder, host):
     for ip, r in fails.items():
         out["fails"][ip] = {"n": r["n"], "attempts": r["attempts"], "hours": dict(r["hours"]), "peak10": max(r["win"].values()),
                             "accts": dict(r["accts"]), "files": dict(r["files"]), "doors": dict(r["doors"]),
-                            "computers": sorted(r["computers"]), "first": iso(r["first"]), "last": iso(r["last"])}
+                            "console": dict(r["console"]), "computers": sorted(r["computers"]), "first": iso(r["first"]), "last": iso(r["last"])}
     for ip, r in signins.items():
         g = r["guest"]
         out["signins"][ip] = {"n": r["n"], "accts": dict(r["accts"].most_common(8)), "computers": sorted(r["computers"])[:20],
@@ -936,10 +939,18 @@ def sweep(root, verified_addresses=(), verified_computers=(), lookups=True, prog
         for ip, n in s.get("admin_ok", {}).items():
             if not public(ip) or ip in verified_addresses:
                 continue
+            # Only the failures at the Admin Console itself (1.13.1): an office address that also signs in to the
+            # Admin Console listed every staff member's mistyped FileMaker password here, with their names. A summary
+            # from before cache 9 has no "console": its names are kept only when every failure was at the Admin Console
             f = s["fails"].get(ip, {})
-            admin_console.append({"server": s["host"], "address": ip, "sign_ins": n, "failures": f.get("n", 0),
+            doors = f.get("doors") or {}
+            console = f.get("console")
+            if console is None:
+                console = f.get("accts", {}) if doors and set(doors) == {"admin-console"} else {}
+            admin_console.append({"server": s["host"], "address": ip, "sign_ins": n,
+                                  "failures": doors.get("admin-console", 0),
                                   "failed_names": [hide_typed_password(a) for a, _ in
-                                                   collections.Counter(f.get("accts", {})).most_common(3)]})
+                                                   collections.Counter(console).most_common(3)]})
     admin_console.sort(key=lambda x: (-x["failures"], -x["sign_ins"]))
     total = sum(r["n"] for r, _, _ in judged.values())
     attack_times = [(judged[ip][0]["first"], judged[ip][0]["last"], ip) for ip in attack_ips if ip in judged]
@@ -1194,7 +1205,8 @@ def brief(r, out, notes=()):
     add(f"\n## Admin Console sign-ins: {len(ac)}  (each knows the admin password: confirm who it is)")
     for x in ac[:SHOWN]:
         add(f"  {x['address']:40} {x['server']}: {x['sign_ins']} sign-ins"
-            + (f", {x['failures']} failures ({', '.join(x['failed_names'])})" if x["failures"] else ""))
+            + (f", {x['failures']} failures at the Admin Console"
+               + (f" ({', '.join(x['failed_names'])})" if x["failed_names"] else "") if x["failures"] else ""))
     add(f"\n## Guest sign-ins: {len(r['guest'])}")
     for g in r["guest"][:SHOWN]:
         add(f"  {g['server']}: {g['address']} {'WebDirect' if g['webdirect'] else 'FileMaker'} {', '.join(g['files'][:3])}")
